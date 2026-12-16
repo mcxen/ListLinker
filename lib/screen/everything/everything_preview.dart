@@ -30,6 +30,7 @@ class EverythingPreview extends StatefulWidget {
 }
 
 class _EverythingPreviewState extends State<EverythingPreview> {
+  final _service = Get.find<EverythingService>();
   final _client = Get.find<EverythingService>().client;
   final _reader = CancelToken();
   CancelToken? _download;
@@ -55,10 +56,13 @@ class _EverythingPreviewState extends State<EverythingPreview> {
       _message = null;
     });
     try {
-      final stream = open &&
-          widget.config.requestHeaders.isEmpty &&
-          (item.fileType == FileType.video ||
-              (item.fileType == FileType.audio && GetPlatform.isDesktop));
+      final media =
+          item.fileType == FileType.video || item.fileType == FileType.audio;
+      final stream = open && media;
+      String? streamUrl;
+      if (stream) {
+        streamUrl = await _service.makeStreamableUrl(widget.config, item);
+      }
       if (!stream && (!open || _local == null)) {
         _local = await _client.download(
           widget.config,
@@ -89,9 +93,10 @@ class _EverythingPreviewState extends State<EverythingPreview> {
           'audios': [
             AudioItem(
                 name: item.name,
-                localPath: _local!.path,
+                localPath: _local?.path,
                 remotePath: remotePath,
-                provider: 'Everything')
+                provider: 'Everything',
+                playUrl: streamUrl),
           ],
           'index': 0,
         });
@@ -101,8 +106,7 @@ class _EverythingPreviewState extends State<EverythingPreview> {
             name: item.name,
             localPath: _local?.path,
             remotePath: remotePath,
-            playUrl:
-                stream ? _client.fileUri(widget.config, item).toString() : null,
+            playUrl: stream ? streamUrl : null,
             provider: 'Everything',
             thumb: null,
             size: item.size,

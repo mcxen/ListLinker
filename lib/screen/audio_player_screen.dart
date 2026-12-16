@@ -346,7 +346,8 @@ class AudioPlayerScreenController extends GetxController {
     for (var audio in _audios) {
       final uri = audio.localPath?.isNotEmpty == true
           ? Uri.file(audio.localPath!).toString()
-          : await FileUtils.makeFileLink(audio.remotePath, audio.sign);
+          : audio.playUrl ??
+              await FileUtils.makeFileLink(audio.remotePath, audio.sign);
       if (uri != null) {
         sources.add(
           await _audioToUri(uri, audio),
@@ -534,6 +535,7 @@ class AudioItem {
   final String remotePath;
   final String? sign;
   final String? provider;
+  final String? playUrl;
 
   AudioItem({
     required this.name,
@@ -541,5 +543,6 @@ class AudioItem {
     required this.remotePath,
     this.sign,
     this.provider,
+    this.playUrl,
   });
 }

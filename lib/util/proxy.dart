@@ -179,8 +179,7 @@ class ProxyServer {
 
       request.response.statusCode = httpClientResponse.statusCode;
       httpClientResponse.headers.forEach((name, values) {
-        request.response.headers
-            .set(name, values.map((e) => Uri.encodeComponent(e)));
+        request.response.headers.set(name, values);
       });
 
       _runningConnectionsCnt++;

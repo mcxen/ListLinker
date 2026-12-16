@@ -1,11 +1,14 @@
 import 'dart:convert';
 
 import 'package:get/get.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:sp_util/sp_util.dart';
 
 import '../constant.dart';
 import 'everything_client.dart';
 import 'everything_connection_config.dart';
+import 'everything_item.dart';
+import '../proxy.dart';
 
 class EverythingService extends GetxService {
   EverythingService({EverythingClient? client})
@@ -62,6 +65,19 @@ class EverythingService extends GetxService {
   void clearHistory() {
     history.clear();
     SpUtil.remove(AlistConstant.everythingSearchHistory);
+  }
+
+  Future<String> makeStreamableUrl(
+    EverythingConnectionConfig config,
+    EverythingItem item,
+  ) async {
+    final url = client.fileUri(config, item).toString();
+    if (kIsWeb || config.requestHeaders.isEmpty) return url;
+    final proxy = Get.isRegistered<ProxyServer>()
+        ? Get.find<ProxyServer>()
+        : Get.put(ProxyServer());
+    await proxy.start();
+    return proxy.makeProxyUrl(url, headers: config.requestHeaders).toString();
   }
 
   @override
