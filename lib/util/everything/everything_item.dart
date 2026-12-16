@@ -234,8 +234,8 @@ class EverythingSearchResult {
   final int totalResults;
   final List<EverythingItem> items;
   final int offset;
-  final int fetchedCount;
-  final int nextOffset;
+  final int? _fetchedCount;
+  final int? _nextOffset;
 
   const EverythingSearchResult({
     required this.totalResults,
@@ -243,8 +243,12 @@ class EverythingSearchResult {
     required this.offset,
     int? fetchedCount,
     int? nextOffset,
-  })  : fetchedCount = fetchedCount ?? items.length,
-        nextOffset = nextOffset ?? offset + (fetchedCount ?? items.length);
+  })  : _fetchedCount = fetchedCount,
+        _nextOffset = nextOffset;
+
+  int get fetchedCount => _fetchedCount ?? items.length;
+
+  int get nextOffset => _nextOffset ?? offset + fetchedCount;
 
   bool get hasMore => fetchedCount > 0 && nextOffset < totalResults;
 }
