@@ -7,7 +7,7 @@ class AlistConstant {
   static bool isDriverTest = false;
   static bool isUnitTest = false;
 
-  static const String appName = "AList Client";
+  static const String appName = "ListLinker";
   static const String data = 'data';
   static const String message = 'message';
   static const String code = 'code';
@@ -48,6 +48,10 @@ class AlistConstant {
 
   /// Saved SMB connection list (JSON).
   static const String smbConnections = 'smbConnections';
+
+  /// Saved Everything HTTP server list & search history (JSON).
+  static const String everythingConnections = 'everythingConnections';
+  static const String everythingSearchHistory = 'everythingSearchHistory';
 
   /// Desktop file workspace preferences.
   static const String desktopFileLocations = 'desktopFileLocations';

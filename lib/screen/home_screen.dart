@@ -7,6 +7,8 @@ import 'package:list_linker/l10n/intl_keys.dart';
 import 'package:list_linker/net/dio_utils.dart';
 import 'package:list_linker/router.dart';
 import 'package:list_linker/screen/file_list/file_list_navigator.dart';
+import 'package:list_linker/screen/everything/everything_screen.dart';
+import 'package:list_linker/generated/images.dart';
 import 'package:list_linker/screen/local_storage_browser_screen.dart';
 import 'package:list_linker/screen/recents_screen.dart';
 import 'package:list_linker/screen/settings_screen.dart';
@@ -31,19 +33,28 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-enum _HomeDestination { cloud, local, smb, recents, favorites, settings }
+enum _HomeDestination {
+  cloud,
+  local,
+  smb,
+  everything,
+  recents,
+  favorites,
+  settings
+}
 
 class _HomeScreenState extends State<HomeScreen> {
   static const double _desktopNavigationBreakpoint = 760;
-  static const double _desktopPanelRadius = 18;
-  static const double _desktopPanelGap = 12;
-  static const double _desktopMenuExpandedWidth = 224;
-  static const double _desktopMenuCollapsedWidth = 72;
+  static const double _desktopPanelRadius = 12;
+  static const double _desktopPanelGap = 8;
+  static const double _desktopMenuExpandedWidth = 212;
+  static const double _desktopMenuCollapsedWidth = 64;
   static const Duration _desktopMenuAnimationDuration = Duration(
     milliseconds: 240,
   );
   static const _mobileDestinations = [
     _HomeDestination.cloud,
+    _HomeDestination.everything,
     _HomeDestination.recents,
     _HomeDestination.favorites,
     _HomeDestination.settings,
@@ -52,11 +63,13 @@ class _HomeScreenState extends State<HomeScreen> {
   static const _offlineDestinations = [
     _HomeDestination.local,
     _HomeDestination.smb,
+    _HomeDestination.everything,
     _HomeDestination.settings,
   ];
 
   _HomeDestination _currentDestination = _HomeDestination.cloud;
-  bool _desktopMenuCollapsed = false;
+  bool? _desktopMenuCollapsed;
+  final _workspaceKey = GlobalKey();
   late final bool _offlineMode;
 
   @override
@@ -120,11 +133,7 @@ class _HomeScreenState extends State<HomeScreen> {
         return AlertDialog(
           title: Text(Intl.appName.tr),
           content: Text(
-            'v$version\n\n'
-            '• Smoother image loading and list scrolling\n'
-            '• Clearer keyboard and form actions\n'
-            '• Swipe actions hint and haptic feedback\n'
-            '• Friendlier error and version display',
+            'v$version\n\n${'ev_whatsNew'.tr}',
           ),
           actions: [
             TextButton(
@@ -142,12 +151,15 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
+        final divided =
+            DisplayFeatureSubScreen.avoidBounds(MediaQuery.of(context)).any(
+                (bounds) =>
+                    bounds.height >= constraints.maxHeight ||
+                    bounds.width >= constraints.maxWidth);
         final useDesktopNavigation =
-            _offlineMode ||
-            constraints.maxWidth >= _desktopNavigationBreakpoint;
-        final effectiveDestination =
-            useDesktopNavigation ||
-                _mobileDestinations.contains(_currentDestination)
+            !divided && constraints.maxWidth >= _desktopNavigationBreakpoint;
+        final effectiveDestination = useDesktopNavigation ||
+                _bottomDestinations.contains(_currentDestination)
             ? _currentDestination
             : _HomeDestination.cloud;
         final pages = <Widget>[
@@ -159,6 +171,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
           const LocalStorageBrowserScreen(embedded: true),
           const SmbWorkspaceScreen(),
+          const EverythingScreen(),
           const RecentsScreen(),
           const FavoriteScreen(),
           const SettingsScreen(),
@@ -167,6 +180,7 @@ class _HomeScreenState extends State<HomeScreen> {
           _HomeDestination.cloud => Intl.screenName_home.tr,
           _HomeDestination.local => Intl.screenName_localFiles.tr,
           _HomeDestination.smb => Intl.screenName_smb.tr,
+          _HomeDestination.everything => 'Everything',
           _HomeDestination.recents => Intl.screenName_recents.tr,
           _HomeDestination.favorites => Intl.screenName_favorite.tr,
           _HomeDestination.settings => Intl.screenName_settings.tr,
@@ -175,6 +189,7 @@ class _HomeScreenState extends State<HomeScreen> {
           title: '$destinationTitle · ${Intl.appName.tr}',
           color: Theme.of(context).colorScheme.surface,
           child: IndexedStack(
+            key: _workspaceKey,
             index: effectiveDestination.index,
             children: [
               for (var index = 0; index < pages.length; index++)
@@ -196,27 +211,28 @@ class _HomeScreenState extends State<HomeScreen> {
                     padding: const EdgeInsets.all(_desktopPanelGap),
                     child: Row(
                       children: [
-                        _buildDesktopMenu(context),
+                        _buildDesktopMenu(context, constraints.maxWidth),
                         const SizedBox(width: _desktopPanelGap),
                         Expanded(child: _DesktopPanel(child: content)),
                       ],
                     ),
                   ),
                 )
-              : content,
-          bottomNavigationBar: useDesktopNavigation
-              ? null
-              : _buildBottomNavigationBar(),
+              : divided && effectiveDestination != _HomeDestination.everything
+                  ? DisplayFeatureSubScreen(child: content)
+                  : content,
+          bottomNavigationBar:
+              useDesktopNavigation ? null : _buildBottomNavigationBar(),
         );
       },
     );
   }
 
-  Widget _buildDesktopMenu(BuildContext context) {
+  Widget _buildDesktopMenu(BuildContext context, double width) {
     final scheme = Theme.of(context).colorScheme;
-    final destinations = _offlineMode
-        ? _offlineDestinations
-        : _HomeDestination.values;
+    final collapsed = _desktopMenuCollapsed ?? width < 1040;
+    final destinations =
+        _offlineMode ? _offlineDestinations : _HomeDestination.values;
     final animationDuration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : _desktopMenuAnimationDuration;
@@ -224,87 +240,116 @@ class _HomeScreenState extends State<HomeScreen> {
     return AnimatedContainer(
       duration: animationDuration,
       curve: Curves.easeInOutCubic,
-      width: _desktopMenuCollapsed
-          ? _desktopMenuCollapsedWidth
-          : _desktopMenuExpandedWidth,
+      width: collapsed ? _desktopMenuCollapsedWidth : _desktopMenuExpandedWidth,
       child: Material(
-        color: scheme.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(_desktopPanelRadius),
-          side: BorderSide(color: scheme.outlineVariant.withOpacity(0.5)),
-        ),
+        color: Colors.transparent,
         clipBehavior: Clip.antiAlias,
-        child: NavigationRail(
-          backgroundColor: Colors.transparent,
-          extended: !_desktopMenuCollapsed,
-          minWidth: _desktopMenuCollapsedWidth,
-          minExtendedWidth: _desktopMenuExpandedWidth,
-          selectedIndex: destinations.indexOf(_currentDestination),
-          groupAlignment: -1,
-          useIndicator: true,
-          leading: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 22),
-            child: SizedBox(
-              height: 40,
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: IgnorePointer(
-                      child: AnimatedOpacity(
-                        duration: animationDuration,
-                        curve: Curves.easeOut,
-                        opacity: _desktopMenuCollapsed ? 0 : 1,
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: Padding(
-                            padding: const EdgeInsets.only(right: 40),
-                            child: Text(
-                              Intl.appName.tr,
+        child: LayoutBuilder(builder: (context, bounds) {
+          final compact = bounds.maxWidth < 172;
+          Widget entry(_HomeDestination destination) {
+            final item = _buildRailDestination(destination);
+            final selected = destination == _currentDestination;
+            final label = (item.label as Text).data!;
+            void action() => _onDestinationSelected(destination);
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 4),
+              child: Tooltip(
+                message: compact ? label : '',
+                child: Semantics(
+                  selected: selected,
+                  button: true,
+                  child: Material(
+                    color: selected
+                        ? scheme.secondaryContainer
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(10),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: action,
+                      child: SizedBox(
+                          height: 44,
+                          child: Row(
+                            mainAxisAlignment: compact
+                                ? MainAxisAlignment.center
+                                : MainAxisAlignment.start,
+                            children: [
+                              if (!compact) const SizedBox(width: 14),
+                              IconTheme(
+                                data: IconThemeData(
+                                    size: 21,
+                                    color: selected
+                                        ? scheme.onSecondaryContainer
+                                        : scheme.onSurfaceVariant),
+                                child: selected ? item.selectedIcon : item.icon,
+                              ),
+                              if (!compact) ...[
+                                const SizedBox(width: 14),
+                                Expanded(
+                                    child: Text(label,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                            fontWeight: selected
+                                                ? FontWeight.w600
+                                                : FontWeight.w400,
+                                            color: selected
+                                                ? scheme.onSecondaryContainer
+                                                : scheme.onSurface))),
+                              ],
+                            ],
+                          )),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }
+
+          return Column(children: [
+            SizedBox(
+                height: 64,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (!compact) ...[
+                      const SizedBox(width: 12),
+                      Image.asset(Images.logo, width: 28, height: 28),
+                      const SizedBox(width: 10),
+                      Expanded(
+                          child: Text(Intl.appName.tr,
                               maxLines: 1,
                               overflow: TextOverflow.fade,
-                              softWrap: false,
-                              style: Theme.of(context).textTheme.titleMedium
-                                  ?.copyWith(fontWeight: FontWeight.w700),
-                            ),
-                          ),
-                        ),
-                      ),
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleMedium
+                                  ?.copyWith(fontWeight: FontWeight.w700))),
+                    ],
+                    IconButton(
+                      tooltip: collapsed
+                          ? Intl.navigation_expand.tr
+                          : Intl.navigation_collapse.tr,
+                      onPressed: () =>
+                          setState(() => _desktopMenuCollapsed = !collapsed),
+                      icon: const Icon(Icons.view_sidebar_outlined, size: 20),
                     ),
-                  ),
-                  Positioned.fill(
-                    child: AnimatedAlign(
-                      duration: animationDuration,
-                      curve: Curves.easeInOutCubic,
-                      alignment: _desktopMenuCollapsed
-                          ? Alignment.center
-                          : Alignment.centerRight,
-                      child: IconButton(
-                        tooltip: _desktopMenuCollapsed
-                            ? Intl.navigation_expand.tr
-                            : Intl.navigation_collapse.tr,
-                        onPressed: () {
-                          HapticsHelper.selection();
-                          setState(() {
-                            _desktopMenuCollapsed = !_desktopMenuCollapsed;
-                          });
-                        },
-                        icon: AnimatedRotation(
-                          duration: animationDuration,
-                          curve: Curves.easeInOutCubic,
-                          turns: _desktopMenuCollapsed ? 0.5 : 0,
-                          child: const Icon(Icons.chevron_left_rounded),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          onDestinationSelected: (index) =>
-              _onDestinationSelected(destinations[index]),
-          destinations: destinations.map(_buildRailDestination).toList(),
-        ),
+                  ],
+                )),
+            Expanded(
+                child: ListView(
+              primary: false,
+              padding: EdgeInsets.zero,
+              children: [
+                for (final destination in destinations)
+                  if (destination != _HomeDestination.settings) ...[
+                    if (destination == _HomeDestination.recents)
+                      const Divider(height: 24, indent: 12, endIndent: 12),
+                    entry(destination),
+                  ],
+              ],
+            )),
+            const Divider(height: 12, indent: 12, endIndent: 12),
+            entry(_HomeDestination.settings),
+          ]);
+        }),
       ),
     );
   }
@@ -314,69 +359,69 @@ class _HomeScreenState extends State<HomeScreen> {
   ) {
     return switch (destination) {
       _HomeDestination.cloud => NavigationRailDestination(
-        icon: const Icon(Icons.cloud_outlined),
-        selectedIcon: const Icon(Icons.cloud_rounded),
-        label: Text(Intl.screenName_home.tr),
-      ),
+          icon: const Icon(Icons.cloud_outlined),
+          selectedIcon: const Icon(Icons.cloud_rounded),
+          label: Text(Intl.screenName_home.tr),
+        ),
       _HomeDestination.local => NavigationRailDestination(
-        icon: const Icon(Icons.folder_outlined),
-        selectedIcon: const Icon(Icons.folder_rounded),
-        label: Text(Intl.screenName_localFiles.tr),
-      ),
+          icon: const Icon(Icons.folder_outlined),
+          selectedIcon: const Icon(Icons.folder_rounded),
+          label: Text(Intl.screenName_localFiles.tr),
+        ),
       _HomeDestination.smb => NavigationRailDestination(
-        icon: const Icon(Icons.dns_outlined),
-        selectedIcon: const Icon(Icons.dns_rounded),
-        label: Text(Intl.screenName_smb.tr),
-      ),
+          icon: const Icon(Icons.dns_outlined),
+          selectedIcon: const Icon(Icons.dns_rounded),
+          label: Text(Intl.screenName_smb.tr),
+        ),
+      _HomeDestination.everything => const NavigationRailDestination(
+          icon: Icon(Icons.manage_search_rounded),
+          selectedIcon: Icon(Icons.manage_search_rounded),
+          label: Text('Everything'),
+        ),
       _HomeDestination.recents => NavigationRailDestination(
-        icon: const Icon(Icons.history_outlined),
-        selectedIcon: const Icon(Icons.history_rounded),
-        label: Text(Intl.screenName_recents.tr),
-      ),
+          icon: const Icon(Icons.history_outlined),
+          selectedIcon: const Icon(Icons.history_rounded),
+          label: Text(Intl.screenName_recents.tr),
+        ),
       _HomeDestination.favorites => NavigationRailDestination(
-        icon: const Icon(Icons.star_outline_rounded),
-        selectedIcon: const Icon(Icons.star_rounded),
-        label: Text(Intl.screenName_favorite.tr),
-      ),
+          icon: const Icon(Icons.star_outline_rounded),
+          selectedIcon: const Icon(Icons.star_rounded),
+          label: Text(Intl.screenName_favorite.tr),
+        ),
       _HomeDestination.settings => NavigationRailDestination(
-        icon: const Icon(Icons.settings_outlined),
-        selectedIcon: const Icon(Icons.settings_rounded),
-        label: Text(Intl.screenName_settings.tr),
-      ),
+          icon: const Icon(Icons.settings_outlined),
+          selectedIcon: const Icon(Icons.settings_rounded),
+          label: Text(Intl.screenName_settings.tr),
+        ),
     };
   }
 
+  List<_HomeDestination> get _bottomDestinations =>
+      _offlineMode ? _offlineDestinations : _mobileDestinations;
+
   Widget _buildBottomNavigationBar() {
     final effectiveDestination =
-        _mobileDestinations.contains(_currentDestination)
-        ? _currentDestination
-        : _HomeDestination.cloud;
+        _bottomDestinations.contains(_currentDestination)
+            ? _currentDestination
+            : _HomeDestination.cloud;
     return AlistBottomNavigationBar(
-      items: <BottomNavigationBarItem>[
-        BottomNavigationBarItem(
-          icon: const Icon(Icons.folder_rounded),
-          label: Intl.screenName_home.tr,
-        ),
-        BottomNavigationBarItem(
-          icon: const Icon(Icons.timelapse_rounded),
-          label: Intl.screenName_recents.tr,
-        ),
-        BottomNavigationBarItem(
-          icon: const Icon(Icons.star_rounded),
-          label: Intl.screenName_favorite.tr,
-        ),
-        BottomNavigationBarItem(
-          icon: const Icon(Icons.settings_rounded),
-          label: Intl.screenName_settings.tr,
-        ),
-      ],
-      currentIndex: _mobileDestinations.indexOf(effectiveDestination),
+      items: _bottomDestinations.map((destination) {
+        final item = _buildRailDestination(destination);
+        return BottomNavigationBarItem(
+          icon: item.icon,
+          activeIcon: item.selectedIcon,
+          label: destination == _HomeDestination.everything
+              ? Intl.fileSearchScreen_searchHint.tr
+              : (item.label as Text).data!,
+        );
+      }).toList(),
+      currentIndex: _bottomDestinations.indexOf(effectiveDestination),
       type: BottomNavigationBarType.fixed,
-      onTap: (index) => _onDestinationSelected(_mobileDestinations[index]),
+      onTap: (index) => _onDestinationSelected(_bottomDestinations[index]),
       onLongPress: (int idx) {
         HapticsHelper.medium();
         LogUtil.d("onDoubleTap: $idx");
-        final destination = _mobileDestinations[idx];
+        final destination = _bottomDestinations[idx];
         if (destination == _HomeDestination.cloud &&
             _currentDestination == _HomeDestination.cloud) {
           Get.until(
@@ -430,9 +475,8 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _showUpdateDialog(AppVersionResp appVersion) {
-    String version = Platform.isIOS
-        ? appVersion.ios.version
-        : appVersion.android.version;
+    String version =
+        Platform.isIOS ? appVersion.ios.version : appVersion.android.version;
     String? ignoreVersion = SpUtil.getString(AlistConstant.ignoreAppVersion);
     if (version == ignoreVersion) {
       return;
@@ -458,7 +502,7 @@ class _DesktopPanel extends StatelessWidget {
         borderRadius: BorderRadius.circular(
           _HomeScreenState._desktopPanelRadius,
         ),
-        side: BorderSide(color: scheme.outlineVariant.withOpacity(0.5)),
+        side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.5)),
       ),
       clipBehavior: Clip.antiAlias,
       child: child,

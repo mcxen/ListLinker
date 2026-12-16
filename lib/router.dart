@@ -10,6 +10,7 @@ import 'package:list_linker/screen/file_reader_screen.dart';
 import 'package:list_linker/screen/file_search_screen.dart';
 import 'package:list_linker/screen/gallery_screen.dart';
 import 'package:list_linker/screen/home_screen.dart';
+import 'package:list_linker/screen/everything/everything_screen.dart';
 import 'package:list_linker/screen/login_screen.dart';
 import 'package:list_linker/screen/pdf_reader_screen.dart';
 import 'package:list_linker/screen/local_storage_browser_screen.dart';
@@ -67,6 +68,7 @@ class AlistRouter {
         name: NamedRouter.localStorageBrowser,
         page: () => const LocalStorageBrowserScreen()),
     GetPage(name: NamedRouter.smb, page: () => const SmbListScreen()),
+    GetPage(name: NamedRouter.everything, page: () => const EverythingScreen()),
     GetPage(name: NamedRouter.smbBrowser, page: () => const SmbBrowserScreen()),
     GetPage(name: NamedRouter.smbScan, page: () => const SmbScanScreen()),
   ];

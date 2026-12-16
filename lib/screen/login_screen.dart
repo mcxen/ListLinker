@@ -202,6 +202,12 @@ class LoginScreenContainer extends StatelessWidget {
                       child: Text(Intl.loginScreen_button_guestMode.tr),
                     ),
                   ),
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    onPressed: () => Get.toNamed(NamedRouter.everything),
+                    icon: const Icon(Icons.manage_search_rounded),
+                    label: const Text('Everything'),
+                  ),
                   if (Platform.isMacOS ||
                       Platform.isWindows ||
                       Platform.isLinux) ...[
@@ -289,7 +295,7 @@ class LoginScreenController extends GetxController with WidgetsBindingObserver {
         SpUtil.getBool(AlistConstant.ignoreSSLError) ?? false;
 
     addressController.text = userController.user().serverUrl;
-    String username = userController.user().username ?? "";
+    String username = userController.user().username;
     if ("guest" != username) {
       usernameController.text = username;
     }

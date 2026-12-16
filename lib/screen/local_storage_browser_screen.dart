@@ -21,6 +21,8 @@ import 'package:list_linker/util/video_player_util.dart';
 import 'package:list_linker/widget/alist_scaffold.dart';
 import 'package:list_linker/widget/edge_fade.dart';
 import 'package:list_linker/widget/app_ui.dart';
+import 'package:list_linker/widget/platform_controls.dart';
+import 'package:list_linker/widget/text_preview.dart';
 import 'package:open_file/open_file.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -325,23 +327,33 @@ class _LocalStorageBrowserScreenState extends State<LocalStorageBrowserScreen> {
   }
 
   Widget _buildManager(BuildContext context) {
+    return LayoutBuilder(builder: (context, constraints) {
+      return _managerLayout(context, constraints.maxWidth);
+    });
+  }
+
+  Widget _managerLayout(BuildContext context, double width) {
     final scheme = Theme.of(context).colorScheme;
+    final showInfo = _showInfo && width >= 800;
+    final paneWidth = (width * 0.30).clamp(270.0, 400.0);
     return Column(
       children: [
-        _buildNavigationBar(context),
+        _buildNavigationBar(context, width),
         Divider(height: 1, color: scheme.outlineVariant.withOpacity(0.65)),
-        _buildActionBar(context),
+        _buildActionBar(context, width),
         if (_busy) const LinearProgressIndicator(minHeight: 2),
         Expanded(
           child: Row(
             children: [
-              Expanded(child: _buildFolderContents(context)),
-              if (_showInfo && MediaQuery.sizeOf(context).width >= 820) ...[
+              Expanded(
+                  child: _buildFolderContents(
+                      context, width - (showInfo ? paneWidth + 1 : 0))),
+              if (showInfo) ...[
                 VerticalDivider(
                   width: 1,
                   color: scheme.outlineVariant.withOpacity(0.65),
                 ),
-                SizedBox(width: 300, child: _buildInfoPane(context)),
+                SizedBox(width: paneWidth, child: _buildInfoPane(context)),
               ],
             ],
           ),
@@ -351,10 +363,10 @@ class _LocalStorageBrowserScreenState extends State<LocalStorageBrowserScreen> {
     );
   }
 
-  Widget _buildNavigationBar(BuildContext context) {
+  Widget _buildNavigationBar(BuildContext context, double width) {
     final scheme = Theme.of(context).colorScheme;
     return Container(
-      height: 48,
+      height: 56,
       padding: const EdgeInsets.symmetric(horizontal: 12),
       color: scheme.surface,
       child: Row(
@@ -375,33 +387,18 @@ class _LocalStorageBrowserScreenState extends State<LocalStorageBrowserScreen> {
             onPressed: _canNavigateUp ? _navigateUp : null,
           ),
           const SizedBox(width: 6),
-          Expanded(child: _buildBreadcrumbs(context)),
+          if (width >= 540) Expanded(child: _buildBreadcrumbs(context)),
           const SizedBox(width: 8),
-          SizedBox(
-            width: MediaQuery.sizeOf(context).width >= 720 ? 240 : 170,
-            height: 34,
-            child: TextField(
-              controller: _searchController,
-              focusNode: _searchFocus,
-              textInputAction: TextInputAction.search,
-              onSubmitted: (_) => FocusManager.instance.primaryFocus?.unfocus(),
-              decoration: InputDecoration(
-                hintText: Intl.fileManager_searchHint.tr,
-                prefixIcon: const Icon(Icons.search_rounded, size: 19),
-                suffixIcon: _query.isEmpty
-                    ? null
-                    : IconButton(
-                        padding: EdgeInsets.zero,
-                        onPressed: _searchController.clear,
-                        icon: const Icon(Icons.close_rounded, size: 18),
-                      ),
-                filled: true,
-                fillColor: scheme.surfaceContainerHighest.withOpacity(0.55),
-                contentPadding: EdgeInsets.zero,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(9),
-                  borderSide: BorderSide.none,
-                ),
+          Flexible(
+            fit: width >= 540 ? FlexFit.loose : FlexFit.tight,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 260),
+              child: AppSearchField(
+                controller: _searchController,
+                focusNode: _searchFocus,
+                hint: Intl.fileManager_searchHint.tr,
+                onSubmitted: (_) =>
+                    FocusManager.instance.primaryFocus?.unfocus(),
               ),
             ),
           ),
@@ -470,171 +467,203 @@ class _LocalStorageBrowserScreenState extends State<LocalStorageBrowserScreen> {
     );
   }
 
-  Widget _buildActionBar(BuildContext context) {
+  Widget _buildActionBar(BuildContext context, double width) {
     final hasSelection = _selected.isNotEmpty;
     final singleSelection = _selected.length == 1;
-    final compact = MediaQuery.sizeOf(context).width < 930;
+    final compact = width < 1100;
     return Container(
       constraints: const BoxConstraints(minHeight: 52),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-      child: Row(
-        children: [
-          if (!_showingTrash) ...[
-            _toolbarButton(
-              icon: Icons.create_new_folder_outlined,
-              label: Intl.fileManager_newFolder.tr,
-              compact: compact,
-              onPressed: _busy ? null : _createFolder,
-            ),
-            const SizedBox(width: 4),
-            _toolbarButton(
-              icon: Icons.content_copy_rounded,
-              label: Intl.fileManager_copy.tr,
-              compact: compact,
-              onPressed: hasSelection && !_busy ? _copySelection : null,
-            ),
-            _toolbarButton(
-              icon: Icons.content_cut_rounded,
-              label: Intl.fileManager_cut.tr,
-              compact: compact,
-              onPressed: hasSelection && !_busy ? _cutSelection : null,
-            ),
-            _toolbarButton(
-              icon: Icons.content_paste_go_rounded,
-              label: Intl.fileManager_paste.tr,
-              compact: compact,
-              onPressed: _clipboard.isNotEmpty && !_busy ? _paste : null,
-            ),
-            _toolbarButton(
-              icon: Icons.drive_file_rename_outline_rounded,
-              label: Intl.fileManager_rename.tr,
-              compact: compact,
-              onPressed: singleSelection && !_busy ? _renameSelection : null,
-            ),
-            _toolbarButton(
-              icon: Icons.delete_outline_rounded,
-              label: Intl.fileManager_moveToTrash.tr,
-              compact: compact,
-              onPressed: hasSelection && !_busy ? _trashSelection : null,
-            ),
-          ] else ...[
-            _toolbarButton(
-              icon: Icons.restore_rounded,
-              label: Intl.fileManager_restore.tr,
-              compact: compact,
-              onPressed: hasSelection && !_busy ? _restoreSelection : null,
-            ),
-            _toolbarButton(
-              icon: Icons.delete_forever_outlined,
-              label: Intl.fileManager_deleteForever.tr,
-              compact: compact,
-              onPressed: hasSelection && !_busy ? _deleteForever : null,
-            ),
-            _toolbarButton(
-              icon: Icons.delete_sweep_outlined,
-              label: Intl.fileManager_emptyTrash.tr,
-              compact: compact,
-              onPressed: _trashItems.isNotEmpty && !_busy ? _emptyTrash : null,
-            ),
-          ],
-          const Spacer(),
-          if (!_showingTrash)
-            PopupMenuButton<_EntryAction>(
-              tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
-              enabled: !_busy,
-              onSelected: _handleEntryAction,
-              itemBuilder: (_) => [
-                PopupMenuItem(
-                  value: _EntryAction.duplicate,
-                  enabled: hasSelection,
-                  child: _menuItem(
-                    Icons.control_point_duplicate_rounded,
-                    Intl.fileManager_duplicate.tr,
+      child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: ConstrainedBox(
+              constraints: BoxConstraints(
+                  minWidth: (width - 24).clamp(0, double.infinity)),
+              child: IntrinsicWidth(
+                  child: Row(
+                children: [
+                  if (!_showingTrash) ...[
+                    _toolbarButton(
+                      icon: Icons.create_new_folder_outlined,
+                      label: Intl.fileManager_newFolder.tr,
+                      compact: compact,
+                      onPressed: _busy ? null : _createFolder,
+                    ),
+                    const SizedBox(width: 4),
+                    _toolbarButton(
+                      icon: Icons.content_copy_rounded,
+                      label: Intl.fileManager_copy.tr,
+                      compact: compact,
+                      onPressed: hasSelection && !_busy ? _copySelection : null,
+                    ),
+                    _toolbarButton(
+                      icon: Icons.content_cut_rounded,
+                      label: Intl.fileManager_cut.tr,
+                      compact: compact,
+                      onPressed: hasSelection && !_busy ? _cutSelection : null,
+                    ),
+                    _toolbarButton(
+                      icon: Icons.content_paste_go_rounded,
+                      label: Intl.fileManager_paste.tr,
+                      compact: compact,
+                      onPressed:
+                          _clipboard.isNotEmpty && !_busy ? _paste : null,
+                    ),
+                    _toolbarButton(
+                      icon: Icons.drive_file_rename_outline_rounded,
+                      label: Intl.fileManager_rename.tr,
+                      compact: compact,
+                      onPressed:
+                          singleSelection && !_busy ? _renameSelection : null,
+                    ),
+                    _toolbarButton(
+                      icon: Icons.delete_outline_rounded,
+                      label: Intl.fileManager_moveToTrash.tr,
+                      compact: compact,
+                      onPressed:
+                          hasSelection && !_busy ? _trashSelection : null,
+                    ),
+                  ] else ...[
+                    _toolbarButton(
+                      icon: Icons.restore_rounded,
+                      label: Intl.fileManager_restore.tr,
+                      compact: compact,
+                      onPressed:
+                          hasSelection && !_busy ? _restoreSelection : null,
+                    ),
+                    _toolbarButton(
+                      icon: Icons.delete_forever_outlined,
+                      label: Intl.fileManager_deleteForever.tr,
+                      compact: compact,
+                      onPressed: hasSelection && !_busy ? _deleteForever : null,
+                    ),
+                    _toolbarButton(
+                      icon: Icons.delete_sweep_outlined,
+                      label: Intl.fileManager_emptyTrash.tr,
+                      compact: compact,
+                      onPressed:
+                          _trashItems.isNotEmpty && !_busy ? _emptyTrash : null,
+                    ),
+                  ],
+                  const Spacer(),
+                  if (!_showingTrash)
+                    PopupMenuButton<_EntryAction>(
+                      tooltip:
+                          MaterialLocalizations.of(context).moreButtonTooltip,
+                      enabled: !_busy,
+                      onSelected: _handleEntryAction,
+                      itemBuilder: (_) => [
+                        PopupMenuItem(
+                          value: _EntryAction.duplicate,
+                          enabled: hasSelection,
+                          child: _menuItem(
+                            Icons.control_point_duplicate_rounded,
+                            Intl.fileManager_duplicate.tr,
+                          ),
+                        ),
+                        PopupMenuItem(
+                          value: _EntryAction.copyTo,
+                          enabled: hasSelection,
+                          child: _menuItem(
+                            Icons.copy_all_outlined,
+                            Intl.fileManager_copyTo.tr,
+                          ),
+                        ),
+                        PopupMenuItem(
+                          value: _EntryAction.moveTo,
+                          enabled: hasSelection,
+                          child: _menuItem(
+                            Icons.drive_file_move_outline,
+                            Intl.fileManager_moveTo.tr,
+                          ),
+                        ),
+                        const PopupMenuDivider(),
+                        PopupMenuItem(
+                          value: _EntryAction.showHidden,
+                          child: _menuItem(
+                            _showHidden
+                                ? Icons.visibility_off_outlined
+                                : Icons.visibility_outlined,
+                            _showHidden
+                                ? Intl.fileManager_hideHidden.tr
+                                : Intl.fileManager_showHidden.tr,
+                          ),
+                        ),
+                      ],
+                      icon: const Icon(Icons.more_horiz_rounded),
+                    ),
+                  PopupMenuButton<_SortField>(
+                    tooltip: Intl.fileManager_sortName.tr,
+                    onSelected: _changeSort,
+                    itemBuilder: (_) => [
+                      _sortMenuItem(
+                          _SortField.name, Intl.fileManager_sortName.tr),
+                      _sortMenuItem(
+                        _SortField.modified,
+                        Intl.fileManager_sortModified.tr,
+                      ),
+                      _sortMenuItem(
+                          _SortField.size, Intl.fileManager_sortSize.tr),
+                      _sortMenuItem(
+                          _SortField.type, Intl.fileManager_sortType.tr),
+                    ],
+                    icon: Icon(
+                      _sortAscending
+                          ? Icons.arrow_upward_rounded
+                          : Icons.arrow_downward_rounded,
+                    ),
                   ),
-                ),
-                PopupMenuItem(
-                  value: _EntryAction.copyTo,
-                  enabled: hasSelection,
-                  child: _menuItem(
-                    Icons.copy_all_outlined,
-                    Intl.fileManager_copyTo.tr,
+                  _toolbarIcon(
+                    icon: _viewMode == _FileViewMode.list
+                        ? Icons.grid_view_rounded
+                        : Icons.view_list_rounded,
+                    tooltip: _viewMode == _FileViewMode.list
+                        ? Intl.fileManager_gridView.tr
+                        : Intl.fileManager_listView.tr,
+                    onPressed: () => setState(() {
+                      _viewMode = _viewMode == _FileViewMode.list
+                          ? _FileViewMode.grid
+                          : _FileViewMode.list;
+                    }),
                   ),
-                ),
-                PopupMenuItem(
-                  value: _EntryAction.moveTo,
-                  enabled: hasSelection,
-                  child: _menuItem(
-                    Icons.drive_file_move_outline,
-                    Intl.fileManager_moveTo.tr,
+                  _toolbarIcon(
+                    icon: _showInfo
+                        ? Icons.info_rounded
+                        : Icons.info_outline_rounded,
+                    tooltip: Intl.fileManager_info.tr,
+                    onPressed: () => _toggleInfo(width),
                   ),
-                ),
-                const PopupMenuDivider(),
-                PopupMenuItem(
-                  value: _EntryAction.showHidden,
-                  child: _menuItem(
-                    _showHidden
-                        ? Icons.visibility_off_outlined
-                        : Icons.visibility_outlined,
-                    _showHidden
-                        ? Intl.fileManager_hideHidden.tr
-                        : Intl.fileManager_showHidden.tr,
+                  _toolbarIcon(
+                    icon: _showingTrash
+                        ? Icons.folder_open_outlined
+                        : Icons.delete_outline_rounded,
+                    tooltip: _showingTrash
+                        ? Intl.fileManager_open.tr
+                        : Intl.fileManager_trash.tr,
+                    onPressed: () => _setTrash(!_showingTrash),
                   ),
-                ),
-              ],
-              icon: const Icon(Icons.more_horiz_rounded),
-            ),
-          PopupMenuButton<_SortField>(
-            tooltip: Intl.fileManager_sortName.tr,
-            onSelected: _changeSort,
-            itemBuilder: (_) => [
-              _sortMenuItem(_SortField.name, Intl.fileManager_sortName.tr),
-              _sortMenuItem(
-                _SortField.modified,
-                Intl.fileManager_sortModified.tr,
-              ),
-              _sortMenuItem(_SortField.size, Intl.fileManager_sortSize.tr),
-              _sortMenuItem(_SortField.type, Intl.fileManager_sortType.tr),
-            ],
-            icon: Icon(
-              _sortAscending
-                  ? Icons.arrow_upward_rounded
-                  : Icons.arrow_downward_rounded,
-            ),
-          ),
-          _toolbarIcon(
-            icon: _viewMode == _FileViewMode.list
-                ? Icons.grid_view_rounded
-                : Icons.view_list_rounded,
-            tooltip: _viewMode == _FileViewMode.list
-                ? Intl.fileManager_gridView.tr
-                : Intl.fileManager_listView.tr,
-            onPressed: () => setState(() {
-              _viewMode = _viewMode == _FileViewMode.list
-                  ? _FileViewMode.grid
-                  : _FileViewMode.list;
-            }),
-          ),
-          _toolbarIcon(
-            icon: _showInfo ? Icons.info_rounded : Icons.info_outline_rounded,
-            tooltip: Intl.fileManager_info.tr,
-            onPressed: () => setState(() => _showInfo = !_showInfo),
-          ),
-          _toolbarIcon(
-            icon: _showingTrash
-                ? Icons.folder_open_outlined
-                : Icons.delete_outline_rounded,
-            tooltip: _showingTrash
-                ? Intl.fileManager_open.tr
-                : Intl.fileManager_trash.tr,
-            onPressed: () => _setTrash(!_showingTrash),
-          ),
-          _toolbarIcon(
-            icon: Icons.refresh_rounded,
-            tooltip: Intl.fileManager_refresh.tr,
-            onPressed: _busy ? null : _load,
-          ),
-        ],
-      ),
+                  _toolbarIcon(
+                    icon: Icons.refresh_rounded,
+                    tooltip: Intl.fileManager_refresh.tr,
+                    onPressed: _busy ? null : _load,
+                  ),
+                ],
+              )))),
+    );
+  }
+
+  void _toggleInfo(double width, {bool reveal = false}) {
+    if (width >= 800) {
+      setState(() => _showInfo = reveal || !_showInfo);
+      return;
+    }
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (context) => FractionallySizedBox(
+          heightFactor: 0.75, child: _buildInfoPane(context)),
     );
   }
 
@@ -663,7 +692,7 @@ class _LocalStorageBrowserScreenState extends State<LocalStorageBrowserScreen> {
     );
   }
 
-  Widget _buildFolderContents(BuildContext context) {
+  Widget _buildFolderContents(BuildContext context, double width) {
     if (_loading) return const Center(child: CircularProgressIndicator());
     if (_error != null) {
       return AppEmptyState(
@@ -701,25 +730,25 @@ class _LocalStorageBrowserScreenState extends State<LocalStorageBrowserScreen> {
       );
     }
     return _viewMode == _FileViewMode.list
-        ? _buildListView(context, entries)
+        ? _buildListView(context, entries, width)
         : _buildGridView(context, entries);
   }
 
   Widget _buildListView(
     BuildContext context,
     List<LocalFileEntry> entries,
+    double width,
   ) {
     final scheme = Theme.of(context).colorScheme;
-    final showColumns = MediaQuery.sizeOf(context).width >= 760;
+    final showColumns = width >= 680;
     return Column(
       children: [
         Container(
           height: 34,
-          padding: const EdgeInsets.symmetric(horizontal: 18),
+          padding: const EdgeInsets.only(left: 80, right: 12),
           color: scheme.surfaceContainerHighest.withOpacity(0.28),
           child: Row(
             children: [
-              const SizedBox(width: 30),
               Expanded(flex: 5, child: Text(Intl.fileManager_sortName.tr)),
               if (showColumns) ...[
                 Expanded(
@@ -859,10 +888,6 @@ class _LocalStorageBrowserScreenState extends State<LocalStorageBrowserScreen> {
     BuildContext context,
     List<LocalFileEntry> entries,
   ) {
-    final paneWidth =
-        _showInfo && MediaQuery.sizeOf(context).width >= 820 ? 300 : 0;
-    final width = MediaQuery.sizeOf(context).width - paneWidth;
-    final columns = (width / 150).floor().clamp(2, 10);
     return GridView.builder(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: EdgeInsets.fromLTRB(
@@ -871,9 +896,9 @@ class _LocalStorageBrowserScreenState extends State<LocalStorageBrowserScreen> {
         14,
         16 + MediaQuery.viewPaddingOf(context).bottom,
       ),
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: columns,
-        childAspectRatio: 1.15,
+      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: 180,
+        mainAxisExtent: 136,
         crossAxisSpacing: 8,
         mainAxisSpacing: 8,
       ),
@@ -994,11 +1019,20 @@ class _LocalStorageBrowserScreenState extends State<LocalStorageBrowserScreen> {
               aspectRatio: 4 / 3,
               child: Image.file(
                 File(entry.path),
-                fit: BoxFit.cover,
+                fit: BoxFit.contain,
+                cacheWidth: 900,
                 errorBuilder: (_, __, ___) => Center(
                   child: _entryIcon(entry, size: 72),
                 ),
               ),
+            ),
+          )
+        else if (!_showingTrash && entry.isFile && canPreviewText(entry.name))
+          SizedBox(
+            height: 220,
+            child: TextPreview(
+              key: ValueKey((entry.path, entry.modified)),
+              load: () => readLocalSnippet(File(entry.path)),
             ),
           )
         else
@@ -1351,7 +1385,7 @@ class _LocalStorageBrowserScreenState extends State<LocalStorageBrowserScreen> {
       case _EntryAction.trash:
         _trashSelection();
       case _EntryAction.info:
-        setState(() => _showInfo = true);
+        _toggleInfo(context.size?.width ?? 0, reveal: true);
       case _EntryAction.showHidden:
         setState(() => _showHidden = !_showHidden);
         _load();
@@ -1398,6 +1432,19 @@ class _LocalStorageBrowserScreenState extends State<LocalStorageBrowserScreen> {
       return;
     }
     final fileType = FileUtils.getFileType(false, entry.name);
+    if (canPreviewText(entry.name)) {
+      await Navigator.push(
+          context,
+          MaterialPageRoute<void>(
+            builder: (_) => Scaffold(
+              appBar: AppBar(title: Text(entry.name)),
+              body: SafeArea(
+                  child: TextPreview(
+                      load: () => readLocalSnippet(File(entry.path)))),
+            ),
+          ));
+      return;
+    }
     if (fileType == FileType.image) {
       final images = _entries
           .where((item) =>

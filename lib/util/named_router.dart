@@ -64,6 +64,9 @@ class NamedRouter {
   static const smbBrowser = "/smbBrowser";
   static const smbScan = "/smbScan";
 
+  // Everything HTTP Server
+  static const everything = "/everything";
+
   // Local storage browser
   static const localStorageBrowser = "/localStorageBrowser";
 }

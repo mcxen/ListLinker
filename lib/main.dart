@@ -6,6 +6,9 @@ import 'package:list_linker/util/log_utils.dart';
 import 'package:list_linker/util/named_router.dart';
 import 'package:list_linker/util/proxy.dart';
 import 'package:list_linker/util/smb/smb_service.dart';
+import 'package:list_linker/util/everything/everything_service.dart';
+import 'package:foldable/foldable.dart';
+import 'package:cupertino_ui/cupertino_ui.dart' as adaptive_cupertino;
 import 'package:list_linker/util/user_controller.dart';
 import 'package:flustars/flustars.dart';
 import 'package:flutter/foundation.dart';
@@ -76,6 +79,9 @@ class MyApp extends StatelessWidget {
     return GetMaterialApp(
       initialRoute: NamedRouter.root,
       translations: AlistTranslations(),
+      localizationsDelegates: const [
+        adaptive_cupertino.DefaultCupertinoLocalizations.delegate,
+      ],
       fallbackLocale: const Locale('en', 'US'),
       locale: PlatformDispatcher.instance.locale,
       getPages: AlistRouter.screens,
@@ -91,7 +97,7 @@ class MyApp extends StatelessWidget {
           ? Transition.noTransition
           : Transition.cupertino,
       scrollBehavior: AlistScrollBehavior(),
-      title: "ALClient",
+      title: "ListLinker",
       theme: _lightTheme(context),
       darkTheme: _dartTheme(context),
     );
@@ -102,25 +108,32 @@ class MyApp extends StatelessWidget {
     Get.put(AlistDatabaseController());
     Get.put(UserController());
     Get.put(ProxyServer());
+    if (!Get.isRegistered<EverythingService>()) {
+      Get.put(EverythingService());
+    }
     if (!Get.isRegistered<SmbService>()) {
       Get.put(SmbService()..init());
     }
 
+    final app = RefreshConfiguration(
+        headerBuilder: () {
+          return ClassicHeader(
+            idleText: Intl.pullRefresh_idleRefreshText.tr,
+            releaseText: Intl.pullRefresh_canRefreshText.tr,
+            refreshingText: Intl.pullRefresh_refreshingText.tr,
+            completeText: Intl.pullRefresh_refreshCompleteText.tr,
+            failedText: Intl.pullRefresh_refreshFailedText.tr,
+          );
+        },
+        child: RouteTitle(
+          child: smartDialogInit(context, widget),
+        ));
     return MediaQuery(
       data: MediaQuery.of(context).copyWith(textScaleFactor: 1),
-      child: RefreshConfiguration(
-          headerBuilder: () {
-            return ClassicHeader(
-              idleText: Intl.pullRefresh_idleRefreshText.tr,
-              releaseText: Intl.pullRefresh_canRefreshText.tr,
-              refreshingText: Intl.pullRefresh_refreshingText.tr,
-              completeText: Intl.pullRefresh_refreshCompleteText.tr,
-              failedText: Intl.pullRefresh_refreshFailedText.tr,
-            );
-          },
-          child: RouteTitle(
-            child: smartDialogInit(context, widget),
-          )),
+      child: !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS
+          ? FoldableProvider(
+              bridgeMode: DisplayFeatureBridgeMode.full, child: app)
+          : app,
     );
   }
 

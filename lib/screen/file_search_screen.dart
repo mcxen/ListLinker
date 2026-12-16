@@ -4,6 +4,7 @@ import 'package:list_linker/database/alist_database_controller.dart';
 import 'package:list_linker/database/table/file_viewing_record.dart';
 import 'package:list_linker/entity/file_list_resp_entity.dart';
 import 'package:list_linker/entity/file_search_resp.dart';
+import 'package:list_linker/widget/platform_controls.dart';
 import 'package:list_linker/l10n/intl_keys.dart';
 import 'package:list_linker/net/dio_utils.dart';
 import 'package:list_linker/screen/audio_player_screen.dart';
@@ -38,62 +39,22 @@ class FileSearchScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     FileSearchController controller = Get.put(FileSearchController(_folder));
-    final searchBoxBackground = WidgetUtils.isDarkMode(context)
-        ? const Color(0xff181818)
-        : const Color(0xfff5f5f5);
-    final searchIconColor = WidgetUtils.isDarkMode(context)
-        ? const Color(0xff5c5c5c)
-        : const Color(0xffb1b1b1);
-    final searchTextColor = WidgetUtils.isDarkMode(context)
-        ? const Color(0xffd0d0d0)
-        : const Color(0xff333333);
 
     return AlistScaffold(
       showAppbar: false,
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.only(left: 15),
+            padding: const EdgeInsets.fromLTRB(16, 10, 4, 10),
             child: Row(
               children: [
                 Expanded(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                        color: searchBoxBackground,
-                        borderRadius:
-                            const BorderRadius.all(Radius.circular(4))),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.only(left: 10),
-                          child: Icon(
-                            Icons.search_rounded,
-                            color: searchIconColor,
-                          ),
-                        ),
-                        Expanded(
-                            child: TextField(
-                          focusNode: controller.focusNode,
-                          controller: controller.textEditingController,
-                          textInputAction: TextInputAction.search,
-                          onSubmitted: (_) =>
-                              FocusManager.instance.primaryFocus?.unfocus(),
-                          onChanged: (text) {
-                            controller.onSearchTextChange(text);
-                          },
-                          style: TextStyle(color: searchTextColor),
-                          decoration: InputDecoration(
-                            border: InputBorder.none,
-                            isCollapsed: true,
-                            hintText: Intl.fileSearchScreen_searchHint.tr,
-                            hintStyle: TextStyle(color: searchIconColor),
-                            contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 8),
-                          ),
-                        )),
-                      ],
-                    ),
+                  child: AppSearchField(
+                    focusNode: controller.focusNode,
+                    controller: controller.textEditingController,
+                    hint: Intl.fileSearchScreen_searchHint.tr,
+                    onChanged: controller.onSearchTextChange,
+                    onSubmitted: (_) => controller.focusNode.unfocus(),
                   ),
                 ),
                 GestureDetector(
@@ -156,24 +117,29 @@ class FileSearchController extends GetxController {
   @override
   void onInit() {
     super.onInit();
-    Future.delayed(const Duration(milliseconds: 300))
-        .then((value) => focusNode.requestFocus());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!isClosed) focusNode.requestFocus();
+    });
   }
 
   @override
   void onClose() {
     _cancelToken?.cancel();
     _searchDelayTimer?.cancel();
+    focusNode.dispose();
+    textEditingController.dispose();
     super.onClose();
   }
 
   void onSearchTextChange(String text) {
     _searchDelayTimer?.cancel();
-    _searchDelayTimer = Timer(const Duration(microseconds: 300), () {
-      if (!text.isBlank!) {
-        _doSearch(text.trim());
-      }
-    });
+    _cancelToken?.cancel();
+    if (text.trim().isEmpty) {
+      list.clear();
+      return;
+    }
+    _searchDelayTimer =
+        Timer(const Duration(milliseconds: 300), () => _doSearch(text.trim()));
   }
 
   void _doSearch(String text) {
@@ -260,7 +226,6 @@ class FileSearchController extends GetxController {
     FileType? fileType,
   ) async {
     final userController = Get.find<UserController>();
-    final databaseController = Get.find<AlistDatabaseController>();
     final user = userController.user.value;
 
     // query file's password from database.

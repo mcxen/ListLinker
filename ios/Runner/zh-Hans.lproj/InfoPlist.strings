@@ -1,10 +1,10 @@
-/* 
+/*
   InfoPlist.strings
   Runner
-
-  Created by tangrui on 2023/6/15.
-  
 */
-NSPhotoLibraryUsageDescription = "上传图片/视频功能需要您授予相册访问权限";
-NSCameraUsageDescription = "拍照/拍视频上传功能需要您授予相机权限";
-NSMicrophoneUsageDescription = "录视频/录音上传功能需要您授予麦克风权限";
+CFBundleDisplayName = "ListLinker";
+NSLocalNetworkUsageDescription = "ListLinker 需要访问本地网络以连接局域网内的 Alist、SMB 和 Everything 服务器。";
+NSPhotoLibraryUsageDescription = "上传图片/视频功能需要您授予相册访问权限。";
+NSPhotoLibraryAddUsageDescription = "保存图片/视频到相册需要您授予相册写入权限。";
+NSCameraUsageDescription = "拍照/拍视频上传功能需要您授予相机权限。";
+NSMicrophoneUsageDescription = "录视频/录音上传功能需要您授予麦克风权限。";

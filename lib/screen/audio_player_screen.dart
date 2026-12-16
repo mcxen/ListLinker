@@ -344,7 +344,9 @@ class AudioPlayerScreenController extends GetxController {
   void _createPlayListAndPlay() async {
     var sources = <AudioSource>[];
     for (var audio in _audios) {
-      var uri = await FileUtils.makeFileLink(audio.remotePath, audio.sign);
+      final uri = audio.localPath?.isNotEmpty == true
+          ? Uri.file(audio.localPath!).toString()
+          : await FileUtils.makeFileLink(audio.remotePath, audio.sign);
       if (uri != null) {
         sources.add(
           await _audioToUri(uri, audio),

@@ -61,6 +61,7 @@ class _SettingsContainerState extends State<_SettingsContainer>
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     bool isDarkMode = WidgetUtils.isDarkMode(context);
     List<SettingsMenu> settingsMenus = _buildSettingsMenuItems(context);
 
@@ -96,6 +97,7 @@ class _SettingsContainerState extends State<_SettingsContainer>
           case MenuId.playerSettings:
           case MenuId.localVideos:
           case MenuId.smb:
+          case MenuId.everything:
             Get.toNamed(settingsMenu.route!);
             break;
           case MenuId.privacyPolicy:
@@ -179,6 +181,11 @@ class _SettingsContainerState extends State<_SettingsContainer>
           icon: Images.settingsScreenDownload,
           route: NamedRouter.smb),
       SettingsMenu(
+          menuId: MenuId.everything,
+          name: 'Everything',
+          icon: Images.settingsScreenDownload,
+          route: NamedRouter.everything),
+      SettingsMenu(
           menuId: MenuId.privacyPolicy,
           name: Intl.settingsScreen_item_privacyPolicy.tr,
           icon: Images.settingsScreenPrivacyPolicy,
@@ -252,4 +259,5 @@ enum MenuId {
   playerSettings,
   localVideos,
   smb,
+  everything,
 }

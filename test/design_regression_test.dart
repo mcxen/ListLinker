@@ -1,4 +1,9 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+import 'package:list_linker/l10n/alist_translations.dart';
+import 'package:list_linker/screen/local_storage_browser_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -8,6 +13,41 @@ import 'package:list_linker/widget/app_slidable.dart';
 import 'package:list_linker/widget/spring_bottom_sheet.dart';
 
 void main() {
+  testWidgets('local manager fits a narrow window and a split desktop pane',
+      (tester) async {
+    final directory = Directory.systemTemp.createTempSync('listlinker-layout-');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    addTearDown(tester.view.reset);
+    addTearDown(() => Get.reset());
+    File('${directory.path}/test.txt').writeAsStringSync('local text');
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 640);
+    await tester.pumpWidget(GetMaterialApp(
+      translations: AlistTranslations(),
+      locale: const Locale('en', 'US'),
+      home: LocalStorageBrowserScreen(initialPath: directory.path),
+    ));
+    await tester.runAsync(() async {
+      for (var attempt = 0;
+          attempt < 100 && find.text('test.txt').evaluate().isEmpty;
+          attempt++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        await tester.pump();
+      }
+    });
+    expect(find.text('test.txt'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    for (final width in [640.0, 820.0, 1220.0]) {
+      tester.view.physicalSize = Size(width, 640);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+    await tester.tap(find.byTooltip('Grid view'));
+    await tester.pumpAndSettle();
+    expect(find.byType(GridView), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('empty-state actions stay bounded in a wide list', (
     tester,
   ) async {
