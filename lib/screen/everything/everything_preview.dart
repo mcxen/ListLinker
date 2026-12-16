@@ -13,6 +13,7 @@ import 'package:list_linker/util/everything/everything_service.dart';
 import 'package:list_linker/util/file_type.dart';
 import 'package:list_linker/util/file_utils.dart';
 import 'package:list_linker/util/named_router.dart';
+import 'package:list_linker/util/smb/smb_service.dart';
 import 'package:list_linker/util/video_player_util.dart';
 import 'package:list_linker/widget/platform_controls.dart';
 import 'package:list_linker/widget/text_preview.dart';
@@ -125,6 +126,29 @@ class _EverythingPreviewState extends State<EverythingPreview> {
     }
   }
 
+  Future<void> _openSmbLocation() async {
+    final smb = Get.find<SmbService>();
+    final mapping = smb.connections.firstWhereOrNull(
+      (connection) => connection.id == widget.config.smbConnectionId,
+    );
+    if (mapping == null) return;
+    final rawPath = item.path.replaceAll('\\', '/');
+    final prefix = widget.config.smbPathPrefix?.replaceAll('\\', '/');
+    var mappedPath = rawPath;
+    if (prefix != null && prefix.isNotEmpty && mappedPath.startsWith(prefix)) {
+      mappedPath = mappedPath.substring(prefix.length);
+    }
+    mappedPath = mappedPath.replaceAll(RegExp(r'^/+'), '');
+    await smb.connect(mapping);
+    Get.toNamed(
+      NamedRouter.smbBrowser,
+      arguments: {
+        'title': mapping.name,
+        'path': mappedPath.isEmpty ? '' : '/$mappedPath',
+      },
+    );
+  }
+
   Widget _content() {
     final type = item.fileType;
     if (type == FileType.image) {
@@ -182,15 +206,29 @@ class _EverythingPreviewState extends State<EverythingPreview> {
           title: Text(item.name, maxLines: 1, overflow: TextOverflow.ellipsis),
           subtitle: Text(metadata.isEmpty ? item.path : metadata,
               maxLines: 1, overflow: TextOverflow.ellipsis),
-          trailing: _download == null
-              ? IconButton(
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (widget.config.smbConnectionId != null)
+                IconButton(
+                  tooltip: 'service_smb'.tr,
+                  onPressed: _openSmbLocation,
+                  icon: const Icon(Icons.open_in_new_rounded),
+                ),
+              if (_download == null)
+                IconButton(
                   tooltip: Intl.smb_action_download.tr,
                   onPressed: () => _transfer(open: false),
-                  icon: const Icon(Icons.download_outlined))
-              : IconButton(
+                  icon: const Icon(Icons.download_outlined),
+                )
+              else
+                IconButton(
                   tooltip: Intl.smb_cancel.tr,
                   onPressed: () => _download?.cancel(),
-                  icon: const Icon(Icons.close_rounded)),
+                  icon: const Icon(Icons.close_rounded),
+                ),
+            ],
+          ),
         ),
         if (_download != null) LinearProgressIndicator(value: _progress),
         if (_message != null)

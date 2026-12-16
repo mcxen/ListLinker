@@ -5,6 +5,8 @@ import 'package:list_linker/l10n/intl_keys.dart';
 import 'package:list_linker/util/everything/everything_connection_config.dart';
 import 'package:list_linker/util/everything/everything_item.dart';
 import 'package:list_linker/util/everything/everything_service.dart';
+import 'package:list_linker/util/smb/smb_connection_config.dart';
+import 'package:list_linker/util/smb/smb_service.dart';
 import 'package:list_linker/widget/app_ui.dart';
 import 'package:list_linker/widget/platform_controls.dart';
 
@@ -31,14 +33,29 @@ class _ServerDialogState extends State<ServerDialog> {
       TextEditingController(text: widget.config?.baseUri.toString());
   late final _username = TextEditingController(text: widget.config?.username);
   late final _password = TextEditingController(text: widget.config?.password);
+  late final _smbPathPrefix =
+      TextEditingController(text: widget.config?.smbPathPrefix);
+  String? _smbConnectionId;
   CancelToken? _pending;
   String? _error;
   String? _success;
 
   @override
+  void initState() {
+    super.initState();
+    _smbConnectionId = widget.config?.smbConnectionId;
+  }
+
+  @override
   void dispose() {
     _pending?.cancel();
-    for (final field in [_name, _address, _username, _password]) {
+    for (final field in [
+      _name,
+      _address,
+      _username,
+      _password,
+      _smbPathPrefix
+    ]) {
       field.dispose();
     }
     super.dispose();
@@ -55,6 +72,8 @@ class _ServerDialogState extends State<ServerDialog> {
         address: _address.text,
         username: _username.text.trim(),
         password: _password.text,
+        smbConnectionId: _smbConnectionId,
+        smbPathPrefix: _smbPathPrefix.text.trim(),
       );
     } on FormatException {
       setState(() => _error = Intl.loginScreen_tips_serverUrlError.tr);
@@ -85,6 +104,9 @@ class _ServerDialogState extends State<ServerDialog> {
   @override
   Widget build(BuildContext context) {
     final busy = _pending != null;
+    final smbConnections = Get.isRegistered<SmbService>()
+        ? Get.find<SmbService>().connections.toList()
+        : const <SmbConnectionConfig>[];
     Widget field(TextEditingController controller, String label,
             {String? hint}) =>
         Padding(
@@ -123,6 +145,25 @@ class _ServerDialogState extends State<ServerDialog> {
           field(_name, Intl.smb_label_name.tr),
           field(_username, Intl.smb_label_username.tr),
           field(_password, Intl.smb_label_password.tr),
+          if (smbConnections.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: DropdownButtonFormField<String>(
+                value: _smbConnectionId,
+                decoration:
+                    AppUi.fieldDecoration(context, label: 'ev_smb_mapping'.tr),
+                items: [
+                  for (final connection in smbConnections)
+                    DropdownMenuItem(
+                      value: connection.id,
+                      child: Text(connection.name,
+                          overflow: TextOverflow.ellipsis),
+                    ),
+                ],
+                onChanged: (value) => setState(() => _smbConnectionId = value),
+              ),
+            ),
+          field(_smbPathPrefix, 'ev_smb_prefix'.tr, hint: r'D:\share\folder'),
           Text('ev_session'.tr, style: Theme.of(context).textTheme.bodySmall),
           if (busy) const LinearProgressIndicator(),
           if (_error != null)

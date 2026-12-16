@@ -66,6 +66,7 @@ class NamedRouter {
 
   // Everything HTTP Server
   static const everything = "/everything";
+  static const services = "/services";
 
   // Local storage browser
   static const localStorageBrowser = "/localStorageBrowser";

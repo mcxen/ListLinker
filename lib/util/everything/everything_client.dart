@@ -75,17 +75,23 @@ class EverythingClient {
     if (total == null || total < 0) {
       throw const FormatException('Invalid Everything result count');
     }
+    final rawItems = (decoded['results'] as List).map((row) {
+      if (row is! Map<String, dynamic> ||
+          row['name'] is! String ||
+          row['name'] == '') {
+        throw const FormatException('Invalid Everything item');
+      }
+      return EverythingItem.fromJson(row);
+    }).toList(growable: false);
+    final items = options.hideHidden
+        ? rawItems.where((item) => !item.isHidden).toList(growable: false)
+        : rawItems;
     return EverythingSearchResult(
       totalResults: total,
-      items: (decoded['results'] as List).map((row) {
-        if (row is! Map<String, dynamic> ||
-            row['name'] is! String ||
-            row['name'] == '') {
-          throw const FormatException('Invalid Everything item');
-        }
-        return EverythingItem.fromJson(row);
-      }).toList(growable: false),
+      items: items,
       offset: options.offset,
+      fetchedCount: rawItems.length,
+      nextOffset: options.offset + rawItems.length,
     );
   }
 

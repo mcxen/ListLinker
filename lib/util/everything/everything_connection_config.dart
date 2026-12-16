@@ -9,6 +9,8 @@ class EverythingConnectionConfig {
     this.name = '',
     this.username = '',
     this.password = '',
+    this.smbConnectionId,
+    this.smbPathPrefix,
   })  : id = id ?? const Uuid().v4(),
         baseUri = _parse(address);
 
@@ -17,6 +19,8 @@ class EverythingConnectionConfig {
   final String name;
   final String username;
   final String password;
+  final String? smbConnectionId;
+  final String? smbPathPrefix;
 
   static Uri _parse(String address) {
     final raw = address.trim();
@@ -42,11 +46,13 @@ class EverythingConnectionConfig {
               'Basic ${base64Encode(utf8.encode('$username:$password'))}',
       };
 
-  Map<String, String> toJson() => {
+  Map<String, dynamic> toJson() => <String, dynamic>{
         'id': id,
         'name': name,
         'address': baseUri.toString(),
         'username': username,
+        if (smbConnectionId != null) 'smbConnectionId': smbConnectionId!,
+        if (smbPathPrefix != null) 'smbPathPrefix': smbPathPrefix!,
       };
 
   factory EverythingConnectionConfig.fromJson(Map<String, dynamic> data) =>
@@ -55,5 +61,7 @@ class EverythingConnectionConfig {
         address: data['address'] as String,
         name: data['name'] as String,
         username: data['username'] as String,
+        smbConnectionId: data['smbConnectionId'] as String?,
+        smbPathPrefix: data['smbPathPrefix'] as String?,
       );
 }

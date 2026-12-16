@@ -44,6 +44,7 @@ class EverythingSearchOptions {
   final bool wholeWord;
   final bool matchPath;
   final bool useRegex;
+  final bool hideHidden;
   final int offset;
   final int count;
 
@@ -57,6 +58,7 @@ class EverythingSearchOptions {
     this.wholeWord = false,
     this.matchPath = false,
     this.useRegex = false,
+    this.hideHidden = true,
     this.offset = 0,
     this.count = 100,
   });
@@ -72,6 +74,7 @@ class EverythingSearchOptions {
     bool? wholeWord,
     bool? matchPath,
     bool? useRegex,
+    bool? hideHidden,
     int? offset,
     int? count,
   }) {
@@ -86,6 +89,7 @@ class EverythingSearchOptions {
       wholeWord: wholeWord ?? this.wholeWord,
       matchPath: matchPath ?? this.matchPath,
       useRegex: useRegex ?? this.useRegex,
+      hideHidden: hideHidden ?? this.hideHidden,
       offset: offset ?? this.offset,
       count: count ?? this.count,
     );
@@ -147,6 +151,10 @@ class EverythingItem {
   });
 
   FileType get fileType => FileUtils.getFileType(isFolder, name);
+
+  bool get isHidden =>
+      name.startsWith('.') ||
+      pathSegments.any((segment) => segment.startsWith('.'));
 
   /// Full Windows/POSIX path combining [path] and [name].
   String get fullPath {
@@ -226,12 +234,17 @@ class EverythingSearchResult {
   final int totalResults;
   final List<EverythingItem> items;
   final int offset;
+  final int fetchedCount;
+  final int nextOffset;
 
   const EverythingSearchResult({
     required this.totalResults,
     required this.items,
     required this.offset,
-  });
+    int? fetchedCount,
+    int? nextOffset,
+  })  : fetchedCount = fetchedCount ?? items.length,
+        nextOffset = nextOffset ?? offset + (fetchedCount ?? items.length);
 
-  bool get hasMore => items.isNotEmpty && offset + items.length < totalResults;
+  bool get hasMore => fetchedCount > 0 && nextOffset < totalResults;
 }

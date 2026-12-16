@@ -12,6 +12,7 @@ import 'package:list_linker/generated/images.dart';
 import 'package:list_linker/screen/local_storage_browser_screen.dart';
 import 'package:list_linker/screen/recents_screen.dart';
 import 'package:list_linker/screen/settings_screen.dart';
+import 'package:list_linker/screen/service_manager_screen.dart';
 import 'package:list_linker/screen/smb/smb_workspace_screen.dart';
 import 'package:list_linker/util/constant.dart';
 import 'package:list_linker/util/global.dart';
@@ -40,6 +41,7 @@ enum _HomeDestination {
   everything,
   recents,
   favorites,
+  services,
   settings
 }
 
@@ -54,16 +56,13 @@ class _HomeScreenState extends State<HomeScreen> {
   );
   static const _mobileDestinations = [
     _HomeDestination.cloud,
-    _HomeDestination.everything,
-    _HomeDestination.recents,
-    _HomeDestination.favorites,
+    _HomeDestination.services,
     _HomeDestination.settings,
   ];
 
   static const _offlineDestinations = [
     _HomeDestination.local,
-    _HomeDestination.smb,
-    _HomeDestination.everything,
+    _HomeDestination.services,
     _HomeDestination.settings,
   ];
 
@@ -174,6 +173,7 @@ class _HomeScreenState extends State<HomeScreen> {
           const EverythingScreen(),
           const RecentsScreen(),
           const FavoriteScreen(),
+          const ServiceManagerScreen(),
           const SettingsScreen(),
         ];
         final destinationTitle = switch (effectiveDestination) {
@@ -183,6 +183,7 @@ class _HomeScreenState extends State<HomeScreen> {
           _HomeDestination.everything => 'Everything',
           _HomeDestination.recents => Intl.screenName_recents.tr,
           _HomeDestination.favorites => Intl.screenName_favorite.tr,
+          _HomeDestination.services => 'service_manager'.tr,
           _HomeDestination.settings => Intl.screenName_settings.tr,
         };
         final content = Title(
@@ -339,7 +340,8 @@ class _HomeScreenState extends State<HomeScreen> {
               padding: EdgeInsets.zero,
               children: [
                 for (final destination in destinations)
-                  if (destination != _HomeDestination.settings) ...[
+                  if (destination != _HomeDestination.settings &&
+                      destination != _HomeDestination.services) ...[
                     if (destination == _HomeDestination.recents)
                       const Divider(height: 24, indent: 12, endIndent: 12),
                     entry(destination),
@@ -347,6 +349,10 @@ class _HomeScreenState extends State<HomeScreen> {
               ],
             )),
             const Divider(height: 12, indent: 12, endIndent: 12),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+              child: ServiceManagerPanel(compact: collapsed),
+            ),
             entry(_HomeDestination.settings),
           ]);
         }),
@@ -387,6 +393,11 @@ class _HomeScreenState extends State<HomeScreen> {
           icon: const Icon(Icons.star_outline_rounded),
           selectedIcon: const Icon(Icons.star_rounded),
           label: Text(Intl.screenName_favorite.tr),
+        ),
+      _HomeDestination.services => NavigationRailDestination(
+          icon: const Icon(Icons.hub_outlined),
+          selectedIcon: const Icon(Icons.hub_rounded),
+          label: Text('service_manager'.tr),
         ),
       _HomeDestination.settings => NavigationRailDestination(
           icon: const Icon(Icons.settings_outlined),

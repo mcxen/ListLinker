@@ -17,6 +17,7 @@ import 'package:list_linker/screen/local_storage_browser_screen.dart';
 import 'package:list_linker/screen/local_video_screen.dart';
 import 'package:list_linker/screen/player_settings_screen.dart';
 import 'package:list_linker/screen/settings_screen.dart';
+import 'package:list_linker/screen/service_manager_screen.dart';
 import 'package:list_linker/screen/smb/smb_browser_screen.dart';
 import 'package:list_linker/screen/smb/smb_list_screen.dart';
 import 'package:list_linker/screen/smb/smb_scan_screen.dart';
@@ -69,6 +70,7 @@ class AlistRouter {
         page: () => const LocalStorageBrowserScreen()),
     GetPage(name: NamedRouter.smb, page: () => const SmbListScreen()),
     GetPage(name: NamedRouter.everything, page: () => const EverythingScreen()),
+    GetPage(name: NamedRouter.services, page: () => const ServiceManagerScreen()),
     GetPage(name: NamedRouter.smbBrowser, page: () => const SmbBrowserScreen()),
     GetPage(name: NamedRouter.smbScan, page: () => const SmbScanScreen()),
   ];

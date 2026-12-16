@@ -117,6 +117,27 @@ void main() {
     expect(result.totalResults, 0);
   });
 
+  test('filters dot files and folders while preserving pagination offsets',
+      () async {
+    server.listen((request) async {
+      request.response.write(jsonEncode({
+        'totalResults': '4',
+        'results': [
+          {'type': 'file', 'name': '.hidden.txt', 'path': r'C:\Docs'},
+          {'type': 'folder', 'name': '.cache', 'path': r'C:\Docs'},
+          {'type': 'file', 'name': 'visible.txt', 'path': r'C:\Docs'},
+        ],
+      }));
+      await request.response.close();
+    });
+    final result =
+        await client.search(config, const EverythingSearchOptions(count: 3));
+    expect(result.items.map((item) => item.name), ['visible.txt']);
+    expect(result.fetchedCount, 3);
+    expect(result.nextOffset, 3);
+    expect(result.hasMore, isTrue);
+  });
+
   test('rejects unrelated JSON and empty success responses', () async {
     final bodies = ['{}', '', '<html>login</html>'];
     var index = 0;

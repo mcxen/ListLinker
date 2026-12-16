@@ -172,6 +172,7 @@ class _EverythingSearchState extends State<EverythingSearch> {
   bool _more = false;
   String? _highlightPath;
   int _revision = 0;
+  int _nextOffset = 0;
 
   @override
   void initState() {
@@ -218,6 +219,7 @@ class _EverythingSearchState extends State<EverythingSearch> {
         _items.clear();
         _total = null;
         _more = false;
+        _nextOffset = 0;
         _selected = null;
         _highlightPath = locate;
         if (_scroll.hasClients) _scroll.jumpTo(0);
@@ -226,7 +228,7 @@ class _EverythingSearchState extends State<EverythingSearch> {
     });
     try {
       for (var page = 0; page < _maxAutomaticPages; page++) {
-        final offset = _items.length;
+        final offset = _nextOffset;
         final result = await _service.client.search(
             widget.config, _options.copyWith(offset: offset),
             cancelToken: token);
@@ -241,6 +243,7 @@ class _EverythingSearchState extends State<EverythingSearch> {
           _total = result.totalResults;
           _items.addAll(result.items);
           _more = result.hasMore;
+          _nextOffset = result.nextOffset;
           if (index >= 0) {
             _selected = result.items[index];
             _highlightPath = null;
@@ -277,6 +280,7 @@ class _EverythingSearchState extends State<EverythingSearch> {
         ..addAll(previous.items);
       _total = previous.total;
       _more = previous.more;
+      _nextOffset = previous.nextOffset;
       _selected = previous.selected;
       _error = previous.error;
       _highlightPath = previous.highlightPath;
@@ -290,6 +294,7 @@ class _EverythingSearchState extends State<EverythingSearch> {
         items: List.of(_items),
         total: _total,
         more: _more,
+        nextOffset: _nextOffset,
         selected: _selected,
         error: _error,
         highlightPath: _highlightPath,
@@ -650,6 +655,7 @@ class _SearchViewState {
     required this.items,
     required this.total,
     required this.more,
+    required this.nextOffset,
     required this.selected,
     required this.error,
     required this.highlightPath,
@@ -660,6 +666,7 @@ class _SearchViewState {
   final List<EverythingItem> items;
   final int? total;
   final bool more;
+  final int nextOffset;
   final EverythingItem? selected;
   final String? error;
   final String? highlightPath;
