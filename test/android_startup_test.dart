@@ -66,4 +66,22 @@ void main() {
 
     expect(await AlistPlugin.isScopedStorage(), isTrue);
   });
+
+  test('AliPlayer license resources are configured before player creation', () {
+    final manifest = File(
+      'android/app/src/main/AndroidManifest.xml',
+    ).readAsStringSync();
+    expect(manifest, contains('com.aliyun.alivc_license.licensekey'));
+    expect(manifest, contains('assets/cert/license.crt'));
+    expect(
+      File('android/app/src/main/assets/cert/license.crt').existsSync(),
+      isTrue,
+    );
+    final player =
+        File('lib/screen/video_player_screen.dart').readAsStringSync();
+    expect(
+      player.indexOf('FlutterAliPlayerFactory.initLicenseServiceForIOS'),
+      lessThan(player.indexOf('FlutterAliPlayerFactory.createAliPlayer')),
+    );
+  });
 }

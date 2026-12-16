@@ -32,8 +32,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   final List<VideoItem> videos = Get.arguments["videos"];
   int index = Get.arguments["index"] ?? 0;
   final CancelToken _cancelToken = CancelToken();
-  final FlutterAliplayer _fAliplayer =
-      FlutterAliPlayerFactory.createAliPlayer();
+  late final FlutterAliplayer _fAliplayer;
   String? _videoTitle;
   final ProxyServer _proxyServer = Get.find();
   final AlistDatabaseController _database = Get.find();
@@ -41,10 +40,27 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   VideoViewingRecord? _videoViewingRecord;
   int _currentPos = 0;
   int _duration = 0;
+  bool _playerReady = false;
+  String? _initializationError;
 
   @override
   void initState() {
     super.initState();
+    _initializePlayer();
+  }
+
+  Future<void> _initializePlayer() async {
+    try {
+      if (mounted) setState(() => _initializationError = null);
+      if (Platform.isIOS) {
+        await FlutterAliPlayerFactory.initLicenseServiceForIOS();
+      }
+      _fAliplayer = FlutterAliPlayerFactory.createAliPlayer();
+      _playerReady = true;
+    } catch (error) {
+      if (mounted) setState(() => _initializationError = error.toString());
+      return;
+    }
     _fAliplayer.setAutoPlay(true);
     _fAliplayer.setOnCompletion((playerId) {
       if (index < videos.length - 1) {
@@ -56,11 +72,11 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
 
     var currentVideo = videos[index];
     _videoTitle = currentVideo.name.substringBeforeLast(".");
-    _playWithProxyUrl(currentVideo);
+    await _playWithProxyUrl(currentVideo);
     // SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle.light);
   }
 
-  void _playWithProxyUrl(VideoItem file) async {
+  Future<void> _playWithProxyUrl(VideoItem file) async {
     var cacheDir = await DownloadManager.findDownloadDir("video");
     FlutterAliplayer.enableLocalCache(
         true, "${1024 * 100}", cacheDir.path, DocTypeForIOS.caches);
@@ -122,6 +138,28 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (_initializationError != null) {
+      return Scaffold(
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(_initializationError!, textAlign: TextAlign.center),
+              const SizedBox(height: 12),
+              FilledButton(
+                onPressed: _initializePlayer,
+                child: Text(Intl.loadingStatusWidget_retry.tr),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    if (!_playerReady) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator.adaptive()),
+      );
+    }
     var screenSize = MediaQuery.of(context).size;
     var width = screenSize.width;
     var height = screenSize.height;
@@ -252,7 +290,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   }
 
   void _releasePlayer() {
-    _fAliplayer.destroy();
+    if (_playerReady) _fAliplayer.destroy();
   }
 
   _playPrevious() {
