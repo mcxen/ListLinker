@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.4.0+20
+version: 1.4.1+21
 
 environment:
   sdk: '>=3.5.0 <4.0.0'
@@ -37,6 +37,7 @@ dependencies:
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.2
   adaptive_platform_ui: 1.1.0
+  cupertino_ui: 1.1.8
   foldable: 1.0.5
   # getx
   get: ^4.6.5
@@ -117,11 +118,6 @@ dependencies:
   stupid_simple_sheet: ^0.9.1
 
 dependency_overrides:
-  # The published package ships an empty legacy Android plugin that conflicts
-  # with Flutter 3.47's Gradle plugin. Keep its Dart/iOS implementation while
-  # omitting that Android-only registration.
-  adaptive_platform_ui:
-    path: third_party/adaptive_platform_ui
   url_launcher_ios: 6.1.4
   # Pin for Flutter 3.22 / Dart 3.4 (5.10+ needs higher language version)
   win32: 5.5.4

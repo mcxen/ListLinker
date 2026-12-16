@@ -114,6 +114,50 @@ jobs:
           path: dist/android/*
           if-no-files-found: error
 
+  build-ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: 'stable'
+          cache: true
+
+      - name: Get Flutter packages
+        run: flutter pub get
+
+      - name: Generate database code
+        run: flutter packages pub run build_runner build --delete-conflicting-outputs
+
+      - name: Build unsigned iOS application
+        run: flutter build ios --no-codesign --release
+
+      - name: Package unsigned iOS IPA
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          test -d build/ios/iphoneos/Runner.app
+          package_dir="$RUNNER_TEMP/listlinker-ios-ipa"
+          rm -rf "$package_dir"
+          mkdir -p "$package_dir/Payload"
+          cp -R build/ios/iphoneos/Runner.app "$package_dir/Payload/"
+          (
+            cd "$package_dir"
+            zip -qry "ListLinker-iOS-${RELEASE_TAG}-unsigned.ipa" Payload
+          )
+          mkdir -p dist/ios
+          mv "$package_dir/ListLinker-iOS-${RELEASE_TAG}-unsigned.ipa" dist/ios/
+          test -s dist/ios/*.ipa
+
+      - name: Upload unsigned iOS IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: listlinker-ios
+          path: dist/ios/*
+          if-no-files-found: error
+
   build-macos:
     runs-on: macos-latest
     steps:
@@ -185,7 +229,7 @@ jobs:
           if-no-files-found: error
 
   create-release:
-    needs: [build-android, build-macos, build-windows]
+    needs: [build-android, build-ios, build-macos, build-windows]
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && startsWith(inputs.tag, 'v'))
     permissions:
@@ -204,6 +248,7 @@ jobs:
           generate_release_notes: true
           files: |
             listlinker-android-apk/*
+            listlinker-ios/*.ipa
             listlinker-macos/ListLinker-macOS.zip
             listlinker-windows/listlinker-windows.zip
         env:

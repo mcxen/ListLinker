@@ -26,6 +26,8 @@ const translationsZhCN = {
   "ev_document": "文档",
   "ev_archive": "压缩包",
   "ev_select": "选择文件查看预览",
+  "ev_continueLocating": "继续定位文件",
+  "ev_missing": "在当前目录中未找到该文件。",
   "ev_truncated": "仅显示前 256 KB",
   "ev_unavailable": "此格式暂不支持直接预览，可下载到设备后打开。",
   "ev_order": "切换排序方向",

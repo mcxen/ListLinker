@@ -26,6 +26,8 @@ const translationsEnUS = {
   "ev_document": "Documents",
   "ev_archive": "Archives",
   "ev_select": "Select a file to preview",
+  "ev_continueLocating": "Continue locating file",
+  "ev_missing": "The file is no longer in this folder.",
   "ev_truncated": "Showing the first 256 KB",
   "ev_unavailable": "Download this file to open it on your device.",
   "ev_order": "Reverse sort order",

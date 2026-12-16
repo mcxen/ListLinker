@@ -104,6 +104,19 @@ void main() {
         result.items.last.dateModified?.millisecondsSinceEpoch, 1700000000000);
   });
 
+  test('empty connection probe explicitly sends search= before JSON options',
+      () async {
+    server.listen((request) async {
+      expect(request.uri.query, startsWith('search=&json=1&'));
+      expect(request.uri.queryParameters['count'], '1');
+      request.response.write('{"totalResults":0,"results":[]}');
+      await request.response.close();
+    });
+    final result =
+        await client.search(config, const EverythingSearchOptions(count: 1));
+    expect(result.totalResults, 0);
+  });
+
   test('rejects unrelated JSON and empty success responses', () async {
     final bodies = ['{}', '', '<html>login</html>'];
     var index = 0;

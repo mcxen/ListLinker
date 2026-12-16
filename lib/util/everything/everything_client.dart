@@ -24,8 +24,8 @@ class EverythingClient {
 
   Uri buildSearchUri(
       EverythingConnectionConfig config, EverythingSearchOptions options) {
-    return config.baseUri.replace(queryParameters: {
-      'search': options.buildEffectiveQuery(),
+    final search = Uri.encodeQueryComponent(options.buildEffectiveQuery());
+    final parameters = Uri(queryParameters: {
       'json': '1',
       'path_column': '1',
       'size_column': '1',
@@ -39,6 +39,7 @@ class EverythingClient {
       if (options.matchPath) 'path': '1',
       if (options.useRegex) 'regex': '1',
     });
+    return config.baseUri.replace(query: 'search=$search&${parameters.query}');
   }
 
   Uri fileUri(EverythingConnectionConfig config, EverythingItem item) {

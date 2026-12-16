@@ -111,6 +111,8 @@ lib/
 
 项目使用 GitHub Actions 实现全平台自动构建。每次推送至 `main` 分支或提交 Pull Request 时，将自动触发 Android、iOS、macOS、Windows、Linux 和 Web 六个平台的构建流水线，构建产物以 Artifact 形式上传。
 
+iOS 的 `Runner.app` 和 `unsigned.ipa` 构建不需要签名，仅用于构建产物检查；可安装的签名 IPA 需要在仓库 Secrets 中配置 Apple Distribution 证书、Provisioning Profile 和 Team ID。当前仓库未配置这些 Secrets，因此 Release 中的 iOS IPA 明确标记为未签名，不能直接安装到普通 iPhone。
+
 推送 `v*` 标签会单独触发 Release 工作流。Android 签名 APK、macOS 和 Windows 压缩包都构建成功后，工作流才会创建 GitHub Release。
 
 ## 截图

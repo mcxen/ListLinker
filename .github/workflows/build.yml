@@ -27,7 +27,7 @@ jobs:
             os: macos-latest
             setup: ""
             build-cmd: flutter build ios --no-codesign --release
-            artifact-path: build/ios/iphoneos/Runner.app
+            artifact-path: build/ios/ipa/*.ipa
 
           - name: macos
             os: macos-latest
@@ -153,6 +153,25 @@ jobs:
             build/macos/Build/Products/Release/ListLinker.app \
             build/macos/ListLinker-macOS.zip
           test -s build/macos/ListLinker-macOS.zip
+
+      - name: Package unsigned iOS IPA
+        if: matrix.name == 'ios'
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          test -d build/ios/iphoneos/Runner.app
+          package_dir="$RUNNER_TEMP/listlinker-ios-ipa"
+          rm -rf "$package_dir"
+          mkdir -p "$package_dir/Payload"
+          cp -R build/ios/iphoneos/Runner.app "$package_dir/Payload/"
+          (
+            cd "$package_dir"
+            zip -qry "ListLinker-iOS-${RELEASE_TAG}-unsigned.ipa" Payload
+          )
+          mkdir -p build/ios/ipa
+          mv "$package_dir/ListLinker-iOS-${RELEASE_TAG}-unsigned.ipa" build/ios/ipa/
+          test -s build/ios/ipa/*.ipa
 
       - name: Package Windows application
         if: matrix.name == 'windows'

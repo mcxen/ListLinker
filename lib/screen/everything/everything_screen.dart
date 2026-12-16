@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show PointerDeviceKind;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -12,6 +13,7 @@ import 'package:list_linker/util/file_utils.dart';
 import 'package:list_linker/util/number_utils.dart';
 import 'package:list_linker/widget/app_ui.dart';
 import 'package:list_linker/widget/platform_controls.dart';
+import 'package:path/path.dart' as path;
 
 import 'everything_preview.dart';
 import 'server_dialog.dart';
@@ -153,6 +155,8 @@ class EverythingSearch extends StatefulWidget {
 }
 
 class _EverythingSearchState extends State<EverythingSearch> {
+  static const _rowHeight = 72.0;
+  static const _maxAutomaticPages = 10;
   final _service = Get.find<EverythingService>();
   final _input = TextEditingController();
   final _focus = FocusNode();
@@ -167,6 +171,7 @@ class _EverythingSearchState extends State<EverythingSearch> {
   int? _total;
   bool _more = false;
   String? _highlightPath;
+  int _revision = 0;
 
   @override
   void initState() {
@@ -176,17 +181,35 @@ class _EverythingSearchState extends State<EverythingSearch> {
 
   @override
   void dispose() {
-    _delay?.cancel();
-    _request?.cancel();
+    _cancelPending();
     _focus.dispose();
     _scroll.dispose();
     _input.dispose();
     super.dispose();
   }
 
-  Future<void> _load({bool append = false, bool remember = false}) async {
+  void _cancelPending() {
+    _revision++;
     _delay?.cancel();
     _request?.cancel();
+    _request = null;
+  }
+
+  void _scrollAfterLayout(double offset) {
+    final revision = _revision;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || revision != _revision || !_scroll.hasClients) return;
+      final position = _scroll.position;
+      _scroll.jumpTo(offset.clamp(0.0, position.maxScrollExtent));
+    });
+  }
+
+  Future<void> _load({
+    bool append = false,
+    bool remember = false,
+    String? locate,
+  }) async {
+    _cancelPending();
     final token = CancelToken();
     setState(() {
       _request = token;
@@ -195,27 +218,39 @@ class _EverythingSearchState extends State<EverythingSearch> {
         _items.clear();
         _total = null;
         _more = false;
+        _selected = null;
+        _highlightPath = locate;
         if (_scroll.hasClients) _scroll.jumpTo(0);
         _options = _options.copyWith(query: _input.text.trim());
       }
     });
     try {
-      final result = await _service.client.search(
-          widget.config, _options.copyWith(offset: _items.length),
-          cancelToken: token);
-      if (!mounted || token.isCancelled) return;
-      if (remember) _service.remember(_options.query);
-      setState(() {
-        _total = result.totalResults;
-        _items.addAll(result.items);
-        _more = result.hasMore;
-        final highlight = _highlightPath;
-        final highlighted = highlight == null
-            ? const <EverythingItem>[]
-            : _items.where((item) => item.fullPath == highlight).toList();
-        _selected = highlighted.isEmpty ? null : highlighted.first;
-        _highlightPath = null;
-      });
+      for (var page = 0; page < _maxAutomaticPages; page++) {
+        final offset = _items.length;
+        final result = await _service.client.search(
+            widget.config, _options.copyWith(offset: offset),
+            cancelToken: token);
+        if (!mounted || token.isCancelled) return;
+        if (remember && page == 0) _service.remember(_options.query);
+        final target = _highlightPath;
+        final index = target == null
+            ? -1
+            : result.items.indexWhere((item) =>
+                !item.isFolder && path.windows.equals(item.fullPath, target));
+        setState(() {
+          _total = result.totalResults;
+          _items.addAll(result.items);
+          _more = result.hasMore;
+          if (index >= 0) {
+            _selected = result.items[index];
+            _highlightPath = null;
+          }
+        });
+        if (index >= 0) {
+          _scrollAfterLayout((offset + index) * _rowHeight);
+        }
+        if (!_more || _highlightPath == null) break;
+      }
     } catch (error) {
       if (mounted && !token.isCancelled) {
         setState(() => _error = everythingError(error));
@@ -226,25 +261,28 @@ class _EverythingSearchState extends State<EverythingSearch> {
   }
 
   void _changed(String text) {
-    _delay?.cancel();
-    _request?.cancel();
+    _cancelPending();
     _delay = Timer(const Duration(milliseconds: 320), _load);
   }
 
   void _back() {
+    _cancelPending();
+    _focus.unfocus();
     if (_history.isEmpty) return widget.onBack();
     final previous = _history.removeLast();
-    _options = previous.options;
-    _items
-      ..clear()
-      ..addAll(previous.items);
-    _total = previous.total;
-    _more = previous.more;
-    _selected = previous.selected;
-    _input.text = previous.options.query;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _scroll.hasClients) _scroll.jumpTo(previous.scrollOffset);
+    setState(() {
+      _options = previous.options;
+      _items
+        ..clear()
+        ..addAll(previous.items);
+      _total = previous.total;
+      _more = previous.more;
+      _selected = previous.selected;
+      _error = previous.error;
+      _highlightPath = previous.highlightPath;
+      _input.text = previous.options.query;
     });
+    _scrollAfterLayout(previous.scrollOffset);
   }
 
   _SearchViewState _captureState() => _SearchViewState(
@@ -253,22 +291,34 @@ class _EverythingSearchState extends State<EverythingSearch> {
         total: _total,
         more: _more,
         selected: _selected,
+        error: _error,
+        highlightPath: _highlightPath,
         scrollOffset: _scroll.hasClients ? _scroll.offset : 0,
       );
 
-  void _openLocation(EverythingItem item) {
+  void _openLocation(EverythingItem item, bool split) {
+    final folder = _options.parentFolder;
+    if (!item.isFolder &&
+        (item.path.isEmpty ||
+            (folder != null && path.windows.equals(folder, item.path)))) {
+      _preview(item, split);
+      return;
+    }
     _focus.unfocus();
     _history.add(_captureState());
     _input.clear();
-    _highlightPath = item.fullPath;
     _options = EverythingSearchOptions(
       parentFolder: item.isFolder ? item.fullPath : item.path,
     );
-    _load();
+    _load(locate: item.isFolder ? null : item.fullPath);
   }
 
   void _preview(EverythingItem item, bool split) {
     _focus.unfocus();
+    if (_highlightPath != null) {
+      _cancelPending();
+      setState(() => _highlightPath = null);
+    }
     if (split) {
       setState(() => _selected = item);
       return;
@@ -347,54 +397,76 @@ class _EverythingSearchState extends State<EverythingSearch> {
 
   Widget _results(bool split) {
     if (_error == null && _total == 0) {
-      return Center(child: Text('ev_noResults'.tr));
+      return Center(
+          child: Text(
+              _highlightPath == null ? 'ev_noResults'.tr : 'ev_missing'.tr));
     }
-    return ListView.builder(
+    return CustomScrollView(
       controller: _scroll,
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      itemCount: _items.length + 1,
-      itemBuilder: (context, index) {
-        if (index == _items.length) {
-          if (_request != null) return const SizedBox.shrink();
-          if (_error != null) {
-            return Padding(
+      slivers: [
+        SliverFixedExtentList.builder(
+          key: ValueKey(_options.parentFolder),
+          itemExtent: _rowHeight,
+          itemCount: _items.length,
+          itemBuilder: (context, index) => _row(_items[index], split),
+        ),
+        if (_request == null && _error != null)
+          SliverToBoxAdapter(
+            child: Padding(
               padding: const EdgeInsets.all(18),
               child: Column(children: [
                 Text(_error!),
                 TextButton(
-                    onPressed: () => _load(append: _items.isNotEmpty),
+                    onPressed: () => _load(
+                        append: _items.isNotEmpty, locate: _highlightPath),
                     child: Text(Intl.smb_retry.tr)),
               ]),
-            );
-          }
-          return _more
-              ? Center(
-                  child: TextButton(
-                  onPressed: () => _load(append: true),
-                  child: Text('ev_more'.tr),
-                ))
-              : const SizedBox.shrink();
-        }
-        final item = _items[index];
-        return ListTile(
-          selected: item == _selected && split,
-          selectedTileColor: Theme.of(context).colorScheme.secondaryContainer,
-          leading: Image.asset(FileUtils.getFileIcon(item.isFolder, item.name),
-              width: 32),
-          title: Text(item.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle:
-              Text(item.path, maxLines: 1, overflow: TextOverflow.ellipsis),
-          trailing: item.isFolder
-              ? const Icon(Icons.chevron_right_rounded)
-              : Text(
-                  item.size == null
-                      ? '—'
-                      : FileUtils.formatBytes(item.size!) ?? '—',
-                  style: Theme.of(context).textTheme.bodySmall),
-          onTap: () => _openLocation(item),
-          onLongPress: item.isFolder ? null : () => _preview(item, split),
-        );
+            ),
+          )
+        else if (_request == null && _more && _highlightPath == null)
+          SliverToBoxAdapter(
+            child: Center(
+                child: TextButton(
+              onPressed: () => _load(append: true),
+              child: Text('ev_more'.tr),
+            )),
+          ),
+      ],
+    );
+  }
+
+  Widget _row(EverythingItem item, bool split) {
+    final tile = ListTile(
+      selected: item == _selected,
+      selectedTileColor: Theme.of(context).colorScheme.secondaryContainer,
+      leading: Image.asset(FileUtils.getFileIcon(item.isFolder, item.name),
+          width: 32),
+      title: Text(item.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: Text(item.path, maxLines: 1, overflow: TextOverflow.ellipsis),
+      trailing: item.isFolder
+          ? const Icon(Icons.chevron_right_rounded)
+          : Row(mainAxisSize: MainAxisSize.min, children: [
+              if (item.size != null && split)
+                Text(FileUtils.formatBytes(item.size!) ?? '—',
+                    style: Theme.of(context).textTheme.bodySmall),
+              IconButton(
+                tooltip: Intl.fileManager_preview.tr,
+                onPressed: () => _preview(item, split),
+                icon: const Icon(Icons.visibility_outlined, size: 20),
+              ),
+            ]),
+      onTap: () => _openLocation(item, split),
+      onLongPress: item.isFolder ? null : () => _preview(item, split),
+    );
+    if (item.isFolder) return tile;
+    return GestureDetector(
+      supportedDevices: const {
+        PointerDeviceKind.mouse,
+        PointerDeviceKind.trackpad
       },
+      onDoubleTap: () => _preview(item, split),
+      child: tile,
     );
   }
 
@@ -493,6 +565,17 @@ class _EverythingSearchState extends State<EverythingSearch> {
             const LinearProgressIndicator(minHeight: 2)
           else
             const Divider(height: 2),
+          if (_highlightPath != null &&
+              _request == null &&
+              _error == null &&
+              _items.isNotEmpty)
+            if (_more)
+              TextButton(
+                onPressed: () => _load(append: true),
+                child: Text('ev_continueLocating'.tr),
+              )
+            else
+              Text('ev_missing'.tr),
           Expanded(child: _results(split)),
         ]),
       ),
@@ -568,6 +651,8 @@ class _SearchViewState {
     required this.total,
     required this.more,
     required this.selected,
+    required this.error,
+    required this.highlightPath,
     required this.scrollOffset,
   });
 
@@ -576,5 +661,7 @@ class _SearchViewState {
   final int? total;
   final bool more;
   final EverythingItem? selected;
+  final String? error;
+  final String? highlightPath;
   final double scrollOffset;
 }
