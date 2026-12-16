@@ -8,7 +8,7 @@ import 'package:list_linker/util/proxy.dart';
 import 'package:list_linker/util/smb/smb_service.dart';
 import 'package:list_linker/util/everything/everything_service.dart';
 import 'package:foldable/foldable.dart';
-import 'package:cupertino_ui/cupertino_ui.dart' as adaptive_cupertino;
+import 'package:flutter/cupertino.dart' as adaptive_cupertino;
 import 'package:list_linker/util/user_controller.dart';
 import 'package:flustars/flustars.dart';
 import 'package:flutter/foundation.dart';

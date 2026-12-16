@@ -157,7 +157,7 @@ class _EverythingSearchState extends State<EverythingSearch> {
   final _input = TextEditingController();
   final _focus = FocusNode();
   final _scroll = ScrollController();
-  final _folders = <EverythingSearchOptions>[];
+  final _history = <_SearchViewState>[];
   final _items = <EverythingItem>[];
   var _options = const EverythingSearchOptions();
   EverythingItem? _selected;
@@ -166,6 +166,7 @@ class _EverythingSearchState extends State<EverythingSearch> {
   String? _error;
   int? _total;
   bool _more = false;
+  String? _highlightPath;
 
   @override
   void initState() {
@@ -194,7 +195,6 @@ class _EverythingSearchState extends State<EverythingSearch> {
         _items.clear();
         _total = null;
         _more = false;
-        _selected = null;
         if (_scroll.hasClients) _scroll.jumpTo(0);
         _options = _options.copyWith(query: _input.text.trim());
       }
@@ -209,6 +209,12 @@ class _EverythingSearchState extends State<EverythingSearch> {
         _total = result.totalResults;
         _items.addAll(result.items);
         _more = result.hasMore;
+        final highlight = _highlightPath;
+        final highlighted = highlight == null
+            ? const <EverythingItem>[]
+            : _items.where((item) => item.fullPath == highlight).toList();
+        _selected = highlighted.isEmpty ? null : highlighted.first;
+        _highlightPath = null;
       });
     } catch (error) {
       if (mounted && !token.isCancelled) {
@@ -226,32 +232,56 @@ class _EverythingSearchState extends State<EverythingSearch> {
   }
 
   void _back() {
-    if (_folders.isEmpty) return widget.onBack();
-    _options = _folders.removeLast();
-    _input.text = _options.query;
+    if (_history.isEmpty) return widget.onBack();
+    final previous = _history.removeLast();
+    _options = previous.options;
+    _items
+      ..clear()
+      ..addAll(previous.items);
+    _total = previous.total;
+    _more = previous.more;
+    _selected = previous.selected;
+    _input.text = previous.options.query;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _scroll.hasClients) _scroll.jumpTo(previous.scrollOffset);
+    });
+  }
+
+  _SearchViewState _captureState() => _SearchViewState(
+        options: _options,
+        items: List.of(_items),
+        total: _total,
+        more: _more,
+        selected: _selected,
+        scrollOffset: _scroll.hasClients ? _scroll.offset : 0,
+      );
+
+  void _openLocation(EverythingItem item) {
+    _focus.unfocus();
+    _history.add(_captureState());
+    _input.clear();
+    _highlightPath = item.fullPath;
+    _options = EverythingSearchOptions(
+      parentFolder: item.isFolder ? item.fullPath : item.path,
+    );
     _load();
   }
 
-  void _open(EverythingItem item, bool split) {
+  void _preview(EverythingItem item, bool split) {
     _focus.unfocus();
-    if (item.isFolder) {
-      _folders.add(_options);
-      _input.clear();
-      _options = EverythingSearchOptions(parentFolder: item.fullPath);
-      _load();
-    } else if (split) {
+    if (split) {
       setState(() => _selected = item);
-    } else {
-      Navigator.push(
-          context,
-          MaterialPageRoute<void>(
-            builder: (_) => Scaffold(
-              appBar: AppBar(title: Text(item.name)),
-              body: SafeArea(
-                  child: EverythingPreview(config: widget.config, item: item)),
-            ),
-          ));
+      return;
     }
+    Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => Scaffold(
+            appBar: AppBar(title: Text(item.name)),
+            body: SafeArea(
+                child: EverythingPreview(config: widget.config, item: item)),
+          ),
+        ));
   }
 
   String _sortLabel(EverythingSortField sort) => switch (sort) {
@@ -361,7 +391,8 @@ class _EverythingSearchState extends State<EverythingSearch> {
                       ? '—'
                       : FileUtils.formatBytes(item.size!) ?? '—',
                   style: Theme.of(context).textTheme.bodySmall),
-          onTap: () => _open(item, split),
+          onTap: () => _openLocation(item),
+          onLongPress: item.isFolder ? null : () => _preview(item, split),
         );
       },
     );
@@ -528,4 +559,22 @@ class _EverythingSearchState extends State<EverythingSearch> {
       ),
     );
   }
+}
+
+class _SearchViewState {
+  const _SearchViewState({
+    required this.options,
+    required this.items,
+    required this.total,
+    required this.more,
+    required this.selected,
+    required this.scrollOffset,
+  });
+
+  final EverythingSearchOptions options;
+  final List<EverythingItem> items;
+  final int? total;
+  final bool more;
+  final EverythingItem? selected;
+  final double scrollOffset;
 }

@@ -111,8 +111,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
-      'narrow search debounces, loads another page and opens a full screen preview',
+  testWidgets('narrow search restores results and can jump to a file location',
       (tester) async {
     await open(tester, const Size(320, 568));
     await tester.enterText(find.byType(EditableText), 'old');
@@ -126,10 +125,21 @@ void main() {
     await tester.tap(find.text('Reports'));
     await tester.pumpAndSettle();
     expect(client.calls.last.parentFolder, r'D:\Docs\Reports');
+    final callsBeforeBack = client.calls.length;
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
-    expect(client.calls.last.query, 'notes');
+    expect(client.calls.length, callsBeforeBack);
+    expect(find.text('notes.txt'), findsOneWidget);
+    expect(find.text('Reports'), findsNothing);
     await tester.tap(find.text('notes.txt'));
+    await tester.pumpAndSettle();
+    expect(client.calls.last.parentFolder, r'D:\Docs');
+    final callsBeforeFileBack = client.calls.length;
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(client.calls.length, callsBeforeFileBack);
+    expect(find.text('notes.txt'), findsOneWidget);
+    await tester.longPress(find.text('notes.txt').first);
     await tester.pumpAndSettle();
     expect(find.text('Preview sample'), findsOneWidget);
     expect(find.byType(AppSearchField), findsNothing);
@@ -137,9 +147,12 @@ void main() {
   });
 
   for (final fold in [false, true]) {
-    testWidgets('preview stays beside results, fold=$fold', (tester) async {
+    testWidgets('location stays beside results, fold=$fold', (tester) async {
       await open(tester, Size(fold ? 720 : 1120, 640), fold: fold);
       await tester.tap(find.text('notes.txt'));
+      await tester.pumpAndSettle();
+      expect(client.calls.last.parentFolder, r'D:\Docs');
+      await tester.longPress(find.text('notes.txt').first);
       await tester.pumpAndSettle();
       expect(find.text('Preview sample'), findsOneWidget);
       expect(find.byType(AppSearchField), findsOneWidget);
