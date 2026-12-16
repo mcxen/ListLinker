@@ -1,7 +1,7 @@
 import 'dart:io';
-
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:list_linker/l10n/intl_keys.dart';
 import 'package:list_linker/screen/audio_player_screen.dart';
@@ -22,9 +22,15 @@ import 'server_dialog.dart';
 
 class EverythingPreview extends StatefulWidget {
   const EverythingPreview(
-      {super.key, required this.config, required this.item});
+      {super.key,
+      required this.config,
+      required this.item,
+      this.items = const [],
+      this.onIndexChanged});
   final EverythingConnectionConfig config;
   final EverythingItem item;
+  final List<EverythingItem> items;
+  final ValueChanged<EverythingItem>? onIndexChanged;
 
   @override
   State<EverythingPreview> createState() => _EverythingPreviewState();
@@ -33,19 +39,115 @@ class EverythingPreview extends StatefulWidget {
 class _EverythingPreviewState extends State<EverythingPreview> {
   final _service = Get.find<EverythingService>();
   final _client = Get.find<EverythingService>().client;
-  final _reader = CancelToken();
+  CancelToken? _reader;
   CancelToken? _download;
   double? _progress;
   String? _message;
   File? _local;
-  EverythingItem get item => widget.item;
-  late final _image = _client.fileUri(widget.config, item);
+  late int _currentIndex;
+  late EverythingItem _currentItem;
+  late PageController _pageController;
+
+  List<int> get _mediaIndexes {
+    final indexes = <int>[];
+    for (var index = 0; index < widget.items.length; index++) {
+      final type = widget.items[index].fileType;
+      if (type == FileType.image || type == FileType.video) indexes.add(index);
+    }
+    return indexes;
+  }
+
+  int get _mediaPosition {
+    final position = _mediaIndexes.indexOf(_currentIndex);
+    return position < 0 ? 0 : position;
+  }
+
+  EverythingItem get item => _currentItem;
+  Uri get _image => _client.fileUri(widget.config, item);
+
+  @override
+  void initState() {
+    super.initState();
+    final index = widget.items.indexOf(widget.item);
+    _currentIndex = index < 0 ? 0 : index;
+    _currentItem =
+        widget.items.isEmpty ? widget.item : widget.items[_currentIndex];
+    _reader = CancelToken();
+    _pageController = PageController(initialPage: _mediaPosition);
+  }
 
   @override
   void dispose() {
-    _reader.cancel();
+    _reader?.cancel();
     _download?.cancel();
+    _pageController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(covariant EverythingPreview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.item.fullPath != oldWidget.item.fullPath) {
+      final index = widget.items.indexWhere(
+        (entry) => entry.fullPath == widget.item.fullPath,
+      );
+      _currentIndex = index < 0 ? 0 : index;
+      _currentItem =
+          widget.items.isEmpty ? widget.item : widget.items[_currentIndex];
+      _reader?.cancel();
+      _reader = CancelToken();
+      _download?.cancel();
+      _download = null;
+      _local = null;
+      _progress = null;
+      _message = null;
+      if (_pageController.hasClients) {
+        _pageController.jumpToPage(_mediaPosition);
+      }
+    }
+  }
+
+  void _selectIndex(int index) {
+    if (index < 0 || index >= widget.items.length) return;
+    _reader?.cancel();
+    _download?.cancel();
+    setState(() {
+      _currentIndex = index;
+      _currentItem = widget.items[index];
+      _reader = CancelToken();
+      _download = null;
+      _local = null;
+      _progress = null;
+      _message = null;
+    });
+    if (_pageController.hasClients) {
+      _pageController.jumpToPage(_mediaPosition);
+    }
+    widget.onIndexChanged?.call(_currentItem);
+  }
+
+  bool get _canPrevious {
+    return _mediaIndexes.indexOf(_currentIndex) > 0;
+  }
+
+  bool get _canNext {
+    final indexes = _mediaIndexes;
+    final position = indexes.indexOf(_currentIndex);
+    return position >= 0 && position < indexes.length - 1;
+  }
+
+  void _previous() {
+    final indexes = _mediaIndexes;
+    final position = indexes.indexOf(_currentIndex);
+    if (position > 0) _selectIndex(indexes[position - 1]);
+  }
+
+  void _next() {
+    final indexes = _mediaIndexes;
+    final position = indexes.indexOf(_currentIndex);
+    if (position >= 0 && position < indexes.length - 1) {
+      _selectIndex(indexes[position + 1]);
+    }
   }
 
   Future<void> _transfer({required bool open}) async {
@@ -192,6 +294,103 @@ class _EverythingPreviewState extends State<EverythingPreview> {
     ));
   }
 
+  void _showContextMenu(Offset position) {
+    final media =
+        item.fileType == FileType.image || item.fileType == FileType.video;
+    showMenu<String>(
+      context: context,
+      position: RelativeRect.fromLTRB(
+        position.dx,
+        position.dy,
+        position.dx,
+        position.dy,
+      ),
+      items: [
+        if (media && _canPrevious)
+          PopupMenuItem(value: 'previous', child: Text('ev_previous'.tr)),
+        if (media && _canNext)
+          PopupMenuItem(value: 'next', child: Text('ev_next'.tr)),
+        PopupMenuItem(
+            value: 'download', child: Text(Intl.smb_action_download.tr)),
+        if (widget.config.smbConnectionId != null)
+          PopupMenuItem(value: 'location', child: Text('ev_open_location'.tr)),
+      ],
+    ).then((value) {
+      switch (value) {
+        case 'previous':
+          _previous();
+        case 'next':
+          _next();
+        case 'download':
+          _transfer(open: false);
+        case 'location':
+          _openSmbLocation();
+      }
+    });
+  }
+
+  Widget _capsuleAction({
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback? onPressed,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: scheme.surface.withOpacity(0.88),
+        shape: const StadiumBorder(),
+        child: IconButton(
+          onPressed: onPressed,
+          icon: Icon(icon, size: 20),
+          visualDensity: VisualDensity.compact,
+        ),
+      ),
+    );
+  }
+
+  Widget _mediaViewport() {
+    final indexes = _mediaIndexes;
+    if (!indexes.contains(_currentIndex)) return _content();
+    return Stack(
+      children: [
+        PageView.builder(
+          key: ValueKey(widget.config.id),
+          controller: _pageController,
+          itemCount: indexes.length,
+          onPageChanged: (value) => _selectIndex(indexes[value]),
+          itemBuilder: (context, index) => _content(),
+        ),
+        if (indexes.length > 1) ...[
+          Positioned(
+            left: 12,
+            top: 0,
+            bottom: 0,
+            child: Center(
+              child: _capsuleAction(
+                icon: Icons.chevron_left_rounded,
+                tooltip: 'ev_previous'.tr,
+                onPressed: _canPrevious ? _previous : null,
+              ),
+            ),
+          ),
+          Positioned(
+            right: 12,
+            top: 0,
+            bottom: 0,
+            child: Center(
+              child: _capsuleAction(
+                icon: Icons.chevron_right_rounded,
+                tooltip: 'ev_next'.tr,
+                onPressed: _canNext ? _next : null,
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final metadata = [
@@ -199,45 +398,75 @@ class _EverythingPreviewState extends State<EverythingPreview> {
       if (item.dateModified != null)
         FileUtils.getReformatTime(item.dateModified, ''),
     ].join(' · ');
-    return Material(
-      color: Theme.of(context).colorScheme.surface,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        ListTile(
-          title: Text(item.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle: Text(metadata.isEmpty ? item.path : metadata,
-              maxLines: 1, overflow: TextOverflow.ellipsis),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (widget.config.smbConnectionId != null)
-                IconButton(
-                  tooltip: 'service_smb'.tr,
-                  onPressed: _openSmbLocation,
-                  icon: const Icon(Icons.open_in_new_rounded),
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.arrowLeft): _previous,
+        const SingleActivator(LogicalKeyboardKey.arrowRight): _next,
+      },
+      child: Focus(
+        autofocus: true,
+        child: GestureDetector(
+          onSecondaryTapDown: (details) =>
+              _showContextMenu(details.globalPosition),
+          onHorizontalDragEnd: (details) {
+            if (details.primaryVelocity == null) return;
+            if (details.primaryVelocity! < -240) _next();
+            if (details.primaryVelocity! > 240) _previous();
+          },
+          child: Material(
+            color: Theme.of(context).colorScheme.surface,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 12, 8),
+                  child: Row(children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(item.name,
+                              maxLines: 1, overflow: TextOverflow.ellipsis),
+                          if (metadata.isNotEmpty)
+                            Text(metadata,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.bodySmall),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    _capsuleAction(
+                      icon: Icons.download_outlined,
+                      tooltip: Intl.smb_action_download.tr,
+                      onPressed: _download == null
+                          ? () => _transfer(open: false)
+                          : null,
+                    ),
+                    if (widget.config.smbConnectionId != null) ...[
+                      const SizedBox(width: 6),
+                      _capsuleAction(
+                        icon: Icons.open_in_new_rounded,
+                        tooltip: 'service_smb'.tr,
+                        onPressed: _openSmbLocation,
+                      ),
+                    ],
+                  ]),
                 ),
-              if (_download == null)
-                IconButton(
-                  tooltip: Intl.smb_action_download.tr,
-                  onPressed: () => _transfer(open: false),
-                  icon: const Icon(Icons.download_outlined),
-                )
-              else
-                IconButton(
-                  tooltip: Intl.smb_cancel.tr,
-                  onPressed: () => _download?.cancel(),
-                  icon: const Icon(Icons.close_rounded),
-                ),
-            ],
+                if (_download != null)
+                  LinearProgressIndicator(value: _progress),
+                if (_message != null)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: SelectableText(_message!, maxLines: 3),
+                  ),
+                const Divider(height: 1),
+                Expanded(child: _mediaViewport()),
+              ],
+            ),
           ),
         ),
-        if (_download != null) LinearProgressIndicator(value: _progress),
-        if (_message != null)
-          Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: SelectableText(_message!, maxLines: 3)),
-        const Divider(height: 1),
-        Expanded(child: _content()),
-      ]),
+      ),
     );
   }
 }

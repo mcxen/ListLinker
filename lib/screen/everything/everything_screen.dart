@@ -328,15 +328,55 @@ class _EverythingSearchState extends State<EverythingSearch> {
       setState(() => _selected = item);
       return;
     }
+    final previewItems = _items.isEmpty ? [item] : _items;
+    final title = ValueNotifier(item.name);
     Navigator.push(
         context,
         MaterialPageRoute<void>(
           builder: (_) => Scaffold(
-            appBar: AppBar(title: Text(item.name)),
+            appBar: AppBar(
+              title: ValueListenableBuilder<String>(
+                valueListenable: title,
+                builder: (_, value, __) => Text(value),
+              ),
+            ),
             body: SafeArea(
-                child: EverythingPreview(config: widget.config, item: item)),
+              child: EverythingPreview(
+                config: widget.config,
+                item: item,
+                items: previewItems,
+                onIndexChanged: (next) => title.value = next.name,
+              ),
+            ),
           ),
         ));
+  }
+
+  void _showResultMenu(Offset position, EverythingItem item, bool split) {
+    showMenu<String>(
+      context: context,
+      position: RelativeRect.fromLTRB(
+        position.dx,
+        position.dy,
+        position.dx,
+        position.dy,
+      ),
+      items: [
+        PopupMenuItem(
+            value: 'preview', child: Text(Intl.fileManager_preview.tr)),
+        PopupMenuItem(value: 'location', child: Text('ev_open_location'.tr)),
+        PopupMenuItem(value: 'copy', child: Text('ev_copy_path'.tr)),
+      ],
+    ).then((value) {
+      switch (value) {
+        case 'preview':
+          _preview(item, split);
+        case 'location':
+          _openLocation(item, split);
+        case 'copy':
+          Clipboard.setData(ClipboardData(text: item.fullPath));
+      }
+    });
   }
 
   String _sortLabel(EverythingSortField sort) => switch (sort) {
@@ -464,13 +504,21 @@ class _EverythingSearchState extends State<EverythingSearch> {
       onTap: () => _openLocation(item, split),
       onLongPress: item.isFolder ? null : () => _preview(item, split),
     );
-    if (item.isFolder) return tile;
+    if (item.isFolder) {
+      return GestureDetector(
+        onSecondaryTapDown: (details) =>
+            _showResultMenu(details.globalPosition, item, split),
+        child: tile,
+      );
+    }
     return GestureDetector(
       supportedDevices: const {
         PointerDeviceKind.mouse,
         PointerDeviceKind.trackpad
       },
       onDoubleTap: () => _preview(item, split),
+      onSecondaryTapDown: (details) =>
+          _showResultMenu(details.globalPosition, item, split),
       child: tile,
     );
   }
@@ -637,9 +685,13 @@ class _EverythingSearchState extends State<EverythingSearch> {
                         child: _selected == null
                             ? Center(child: Text('ev_select'.tr))
                             : EverythingPreview(
-                                key: ObjectKey(_selected),
+                                key: ValueKey(widget.config.id),
                                 config: widget.config,
-                                item: _selected!),
+                                item: _selected!,
+                                items: _items,
+                                onIndexChanged: (next) =>
+                                    setState(() => _selected = next),
+                              ),
                       )),
                 ],
               ]);

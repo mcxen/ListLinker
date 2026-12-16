@@ -8,6 +8,7 @@ import 'dart:ui'
 
 import 'package:adaptive_platform_ui/adaptive_platform_ui.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/gestures.dart' show kSecondaryMouseButton;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
@@ -70,6 +71,18 @@ class _Client extends EverythingClient {
                   path: r'D:\Docs',
                   isFolder: false,
                 )),
+      );
+    }
+    if (options.query == 'media') {
+      return const EverythingSearchResult(
+        totalResults: 2,
+        offset: 0,
+        items: [
+          EverythingItem(
+              name: 'image-one.png', path: r'D:\Media', isFolder: false),
+          EverythingItem(
+              name: 'image-two.jpg', path: r'D:\Media', isFolder: false),
+        ],
       );
     }
     return EverythingSearchResult(
@@ -299,6 +312,35 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Preview sample'), findsOneWidget);
     expect(client.calls, hasLength(1));
+  });
+
+  testWidgets('media preview switches with capsule controls', (tester) async {
+    await open(tester, const Size(1040, 700));
+    await tester.enterText(find.byType(EditableText), 'media');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text('image-one.png').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.chevron_right_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('image-two.jpg').last, findsOneWidget);
+    await tester.tap(find.byIcon(Icons.chevron_left_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('image-one.png').last, findsOneWidget);
+  });
+
+  testWidgets('secondary mouse click opens a result context menu',
+      (tester) async {
+    await open(tester, const Size(1040, 700));
+    await tester.tap(
+      find.text('notes.txt').first,
+      kind: PointerDeviceKind.mouse,
+      buttons: kSecondaryMouseButton,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Preview'), findsOneWidget);
+    expect(find.text('Open location'), findsOneWidget);
+    expect(find.text('Copy path'), findsOneWidget);
   });
 
   for (final fold in [false, true]) {
